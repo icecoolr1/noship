@@ -479,7 +479,7 @@ function renderApp(): void {
       ${renderSidebar()}
       <main class="main">
         ${renderHeader()}
-        <div class="content">
+        <div class="content${state.view === 'terminal' ? ' term-page' : ''}">
           ${!state.daemonOnline && state.loadedOnce ? `<div class="banner danger">${icon('warn')} 本地服务 127.0.0.1:17788 未响应，正在重连…</div>` : ''}
           ${renderView()}
         </div>
@@ -1243,11 +1243,17 @@ function measureTerminal(): { cols: number; rows: number } {
   probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
   probe.textContent = 'M'.repeat(20);
   el.appendChild(probe);
-  const cw = probe.getBoundingClientRect().width / 20 || 8;
+  const box = probe.getBoundingClientRect();
+  const cw = box.width / 20 || 8;
   probe.remove();
   const cs = getComputedStyle(el);
-  const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
-  return { cols: Math.max(40, Math.min(240, Math.floor(inner / cw))), rows: 28 };
+  const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3 || 17;
+  const innerW = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+  const innerH = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+  return {
+    cols: Math.max(40, Math.min(240, Math.floor(innerW / cw))),
+    rows: Math.max(10, Math.min(100, Math.floor(innerH / lh))),
+  };
 }
 
 async function termConnect(): Promise<void> {

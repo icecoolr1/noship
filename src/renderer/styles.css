@@ -1953,6 +1953,35 @@ html.shell-mac .header {
   position: relative;
 }
 
+/* 终端页：面板在上，终端撑满剩余的窗口空间 */
+.content.term-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.content.term-page > * {
+  max-width: none;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.content.term-page > .panel {
+  flex: none;
+}
+
+.content.term-page > .term-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.term-page .term {
+  height: 100%;
+  min-height: 160px;
+  max-height: none;
+}
+
 .term {
   min-height: 420px;
   max-height: 64vh;
