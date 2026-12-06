@@ -105,7 +105,7 @@ open dist/mac/No-Ship.app     # macOS
 - **费用保护。** 单节点 TTL 与预算上限，云端定时释放（阿里云 / 腾讯云），实例内超时关机兜底。
 - **加密金库（No-Chamber）。** 云 AK/SK、节点 SSH 私钥、协议密钥各自使用 AES-256-GCM 信封加密；密钥加密密钥由硬件标识加本机种子经 HKDF-SHA256 派生。节点销毁时内存清零、磁盘文件多遍覆写。节点公网 IP 按产品决策明文保存。
 - **HTTPS 远程订阅。** 每台运行中的竞价节点可用为自己公网 IP 申请的 Let's Encrypt 证书（ACME `http-01`，`shortlived` 配置）自托管 Mihomo YAML，手机在任意网络都能导入并更新订阅。也支持单节点分享链接和 90 秒一次性局域网订阅。
-- **三种使用方式：** 桌面 UI（深色 / 浅色 / 跟随系统）、`noship` CLI、位于 `.codebuddy/skills/noship/SKILL.md` 的 AI Skill。
+- **三种使用方式：** 桌面 UI（深色 / 浅色 / 跟随系统）、`noship` CLI，以及 [AI Skill](#ai-skill)（`.codebuddy/skills/noship/SKILL.md`），可让 AI 助手用自然语言操作。
 
 ## 平台支持
 
@@ -192,6 +192,31 @@ npm run pack:mac
 
 CLI 需要连接正在运行的桌面应用，请先启动应用。release 压缩包内置了 CLI：`No-Ship.app/Contents/Resources/app/cli/index.js`（用 `node` 运行）。
 
+### AI Skill
+
+仓库在 `.codebuddy/skills/` 下带有两个 AI Skill。Skill 是带简短描述头的 Markdown 文件，AI 助手在你的请求匹配时加载它，并按其中的指引操作。
+
+| Skill | 面向谁 | 作用 |
+| --- | --- | --- |
+| [`noship`](.codebuddy/skills/noship/SKILL.md) | **使用者** | 让 AI 助手用自然语言通过 `./bin/noship` CLI 操作 No-Ship：查看状态与任务、录入凭证、查询地域和实时竞价价格、拉起或销毁节点、纳管常态节点、导出 Clash / 手机订阅、查询账单。 |
+| [`noship-dev-conventions`](.codebuddy/skills/noship-dev-conventions/SKILL.md) | **贡献者 / 维护者** | 给助手的仓库规则：约定式提交、`fix` / `feat` 先建 issue、分支 + worktree + 人类合入、版本号、tag 与 release 步骤。见[参与共建](#参与共建)。 |
+
+**使用 `noship` skill。** 用支持读取 `.codebuddy/skills/` 的 AI 编程助手（如 CodeBuddy）打开本仓库，skill 会被自动识别；其他助手可以把 `.codebuddy/skills/noship/SKILL.md` 当作指令提供给它。然后直接对话即可，例如：
+
+- “看一下 No-Ship 的状态和运行中的节点。”
+- “列出阿里云的地域，以及香港最便宜的有库存竞价机型。”
+- “在香港拉一台 VLESS Reality 节点，存活 2 小时，预算 5 元。”
+- “给我手机用的 Clash 订阅。” / “销毁所有节点。”
+
+这个 skill 会让助手做什么、不做什么：
+
+- 调用 CLI 时带 `--json` 并如实转述结果，包括单台失败的原因（如库存不足、权限不足），不隐瞒。
+- **拉起节点会创建计费实例。** skill 要求助手先和你确认云厂商、地域、机型、单价、数量和存活时长，且只在你明确说“拉起 / 买 / 申请”时才执行。没说数量时只拉 **1 台**。
+- `down --force`（云端未确认释放就仅从本地移除）只在你确认实例已被手动释放后才使用，否则实例会继续计费。
+- 不输出私钥和 AK/SK，常态节点只用 PEM 私钥（绝不用密码），费用一律标注为估算。
+
+应用（或 CLI 自动拉起的后台服务）需要在运行；助手做的所有操作都会实时显示在桌面 UI 和托盘里。在对话里输入 AK/SK 属于敏感操作，建议改在应用的「凭证」页面录入。
+
 ### 本地 API
 
 应用监听 `127.0.0.1:17788`（可用 `NOSHIP_ADDR` 修改），仅绑定回环地址。主要接口：
@@ -234,7 +259,7 @@ src/main/                  主进程：加密、金库、云驱动（src/main/cl
 src/renderer/              UI（HTML / CSS / TypeScript，本地 SVG 二维码）
 src/cli/                   CLI 实现
 tests/                     使用模拟云与模拟 ACME 服务的端到端测试
-.codebuddy/skills/noship/  AI Skill 定义
+.codebuddy/skills/         AI Skill：noship（通过 CLI 操作应用）、noship-dev-conventions（仓库规则）
 ```
 
 ## 参与共建

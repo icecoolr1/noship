@@ -105,7 +105,7 @@ Then: **Credentials** → add an AccessKey → **Spot nodes** → pick region / 
 - **Cost guards.** Per-node TTL and budget limits, cloud-side scheduled release (Alibaba / Tencent) and an on-instance shutdown fallback.
 - **Encrypted vault ("No-Chamber").** Cloud AK/SK, node SSH private keys and protocol secrets are stored with per-secret AES-256-GCM envelope encryption; the key-encryption key is derived (HKDF-SHA256) from a hardware identifier plus a local seed. Secrets are zeroed in memory and overwritten on disk when a node is destroyed. Node public IPs are stored in plain text by design.
 - **Remote subscription over HTTPS.** Each running spot node can serve its own Mihomo YAML over HTTPS using a Let's Encrypt certificate issued for its public IP (ACME `http-01`, `shortlived` profile), so a phone can import and refresh the subscription from any network. Single-node share links and a one-time LAN subscription are also available.
-- **Three ways to drive it:** desktop UI (dark / light / system theme), the `noship` CLI, and an AI Skill at `.codebuddy/skills/noship/SKILL.md`.
+- **Three ways to drive it:** desktop UI (dark / light / system theme), the `noship` CLI, and an [AI Skill](#ai-skill) (`.codebuddy/skills/noship/SKILL.md`) so an assistant can drive it from natural language.
 
 ## Platform support
 
@@ -192,6 +192,31 @@ A development build keeps its vault in `<repo>/.noship-chamber` (git-ignored) an
 
 The CLI talks to the running desktop app, so start the app first. The release archive bundles the CLI at `No-Ship.app/Contents/Resources/app/cli/index.js` (run it with `node`).
 
+### AI Skill
+
+The repository ships two AI Skills under `.codebuddy/skills/`. A skill is a Markdown file with a short description header; the AI assistant loads it when your request matches, then follows its instructions.
+
+| Skill | For whom | What it does |
+| --- | --- | --- |
+| [`noship`](.codebuddy/skills/noship/SKILL.md) | **Users** | Lets an AI assistant operate No-Ship through the `./bin/noship` CLI from natural language: list status and tasks, add credentials, query regions and live spot prices, launch or destroy nodes, add static nodes, export Clash / phone subscriptions, check billing. |
+| [`noship-dev-conventions`](.codebuddy/skills/noship-dev-conventions/SKILL.md) | **Contributors / maintainers** | Repository rules for the assistant: Conventional Commits, issue-first for `fix` / `feat`, branch + worktree + human merge, versioning, tag and release steps. See [Contributing](#contributing). |
+
+**Using the `noship` skill.** Open this repository in an AI coding assistant that reads `.codebuddy/skills/` (such as CodeBuddy); the skill is picked up automatically. Other assistants can be pointed at `.codebuddy/skills/noship/SKILL.md` as instructions. Then just ask, for example:
+
+- "Show my No-Ship status and running nodes."
+- "List Alibaba Cloud regions and the cheapest in-stock spot types in Hong Kong."
+- "Launch one VLESS Reality node in Hong Kong for 2 hours with a ¥5 budget."
+- "Give me the Clash subscription for my phone." / "Destroy all nodes."
+
+What the skill makes the assistant do, and not do:
+
+- It calls the CLI with `--json` and reports results, including per-node errors (for example out of stock or insufficient permission), instead of hiding them.
+- **Launching nodes creates billable instances.** The skill tells the assistant to confirm provider, region, instance type, price, count and lifetime first, and to launch only when you clearly ask for it. Without a count it launches just **one** node.
+- `down --force` (remove locally without a confirmed cloud release) is only used after you confirm the instance is already gone, because otherwise it keeps billing.
+- It never prints private keys or AK/SK, uses only PEM keys (never passwords) for static nodes, and labels costs as estimates.
+
+The app (or the CLI's auto-started background service) must be running; everything the assistant does shows up live in the desktop UI and tray. Treat the AK/SK you type into a chat as sensitive: prefer adding credentials in the app's "Credentials" page.
+
 ### Local API
 
 The app listens on `127.0.0.1:17788` (override with `NOSHIP_ADDR`). It is bound to the loopback interface only. Main endpoints:
@@ -234,7 +259,7 @@ src/main/                  Main process: crypto, vault, cloud drivers (src/main/
 src/renderer/              UI (HTML / CSS / TypeScript, local SVG QR code)
 src/cli/                   CLI implementation
 tests/                     End-to-end tests with a fake cloud and fake ACME server
-.codebuddy/skills/noship/  AI Skill definition
+.codebuddy/skills/         AI Skills: noship (operate the app via CLI), noship-dev-conventions (repo rules)
 ```
 
 ## Contributing
