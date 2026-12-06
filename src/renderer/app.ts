@@ -816,11 +816,19 @@ function renderStatic(): string {
 
 // ---- vault ---------------------------------------------------------------
 
+function credCliCommand(provider: CloudProviderType, region: string, alias: string): string {
+  const quote = (s: string): string => (/^[A-Za-z0-9._-]+$/.test(s) ? s : `"${s.replace(/(["\\$`])/g, '\\$1')}"`);
+  const parts = ['noship cred add', `--provider ${provider}`, '--ak <AK>', '--sk <SK>'];
+  if (alias.trim()) parts.push(`--alias ${quote(alias.trim())}`);
+  if (region.trim()) parts.push(`--region ${quote(region.trim())}`);
+  return parts.join(' ');
+}
+
 function renderVault(): string {
   return `
     <section class="panel">
       <div class="panel-head">
-        <div><h2>录入云厂商凭证</h2><p>CLI：<code>noship cred add --provider aliyun --ak &lt;AK&gt; --sk &lt;SK&gt;</code></p></div>
+        <div><h2>录入云厂商凭证</h2><p>CLI：<code id="cred-cli">${esc(credCliCommand(state.provider, DEFAULT_REGION[state.provider], ''))}</code></p></div>
       </div>
       <div class="grid">
         <div class="field"><label>云厂商</label>
@@ -1306,10 +1314,20 @@ function bindEvents(): void {
   });
 
   // vault
+  const syncCredCli = (): void => {
+    const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
+    const cli = document.getElementById('cred-cli');
+    if (!cli) return;
+    const provider = (val('cred-provider') || 'aliyun') as CloudProviderType;
+    cli.textContent = credCliCommand(provider, val('cred-region'), val('cred-alias'));
+  };
   on('#cred-provider', 'change', (el) => {
     const region = document.getElementById('cred-region') as HTMLInputElement | null;
     if (region) region.value = DEFAULT_REGION[(el as HTMLSelectElement).value as CloudProviderType];
+    syncCredCli();
   });
+  on('#cred-region', 'input', syncCredCli);
+  on('#cred-alias', 'input', syncCredCli);
   on('#btn-save-cred', 'click', () => {
     const v = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
     const akEl = document.getElementById('cred-ak') as HTMLInputElement | null;
