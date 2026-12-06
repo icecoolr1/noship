@@ -11,6 +11,8 @@ No-Ship (无舰) is a zero-dependency, pure TypeScript desktop client that orche
 
 > **Early pre-release (v0.0.1).** The project is in an early stage and still has known bugs; interfaces and data formats may change without notice.
 
+> **Contributions are welcome — especially new cloud provider integrations.** Only three clouds are supported today and two of them are still unverified on real accounts. If you use another provider, or can test one we already ship, please see [Contributing](#contributing).
+
 ![No-Ship: spot nodes dashboard (dark)](docs/screenshots/tasks.png)
 
 ## What is it?
@@ -227,13 +229,49 @@ bin/noship                 CLI entry
 docs/                      Product and architecture notes (Chinese)
 scripts/                   build.mjs (TS -> JS, macOS app bundle, release), icon.mjs
 src/shared/                Shared domain types
-src/main/                  Main process: crypto, vault, cloud drivers, provisioner, Clash, ACME,
-                           remote subscription, billing watchdog, tray, local server
+src/main/                  Main process: crypto, vault, cloud drivers (src/main/cloud/drivers),
+                           provisioner, Clash, ACME, remote subscription, billing watchdog, tray, local server
 src/renderer/              UI (HTML / CSS / TypeScript, local SVG QR code)
 src/cli/                   CLI implementation
 tests/                     End-to-end tests with a fake cloud and fake ACME server
 .codebuddy/skills/noship/  AI Skill definition
 ```
+
+## Contributing
+
+**No-Ship is built to be extended, and contributions of every size are welcome** — bug reports, fixes, documentation, translations, tests, and above all **integrations for more cloud providers**.
+
+### Where help is most valuable
+
+1. **New cloud providers.** Candidates that fit the model (cheap or spot/preemptible instances, an HTTP API, a public IPv4): AWS, Google Cloud, Azure, Oracle Cloud, Huawei Cloud, Baidu Cloud, Vultr, Linode (Akamai), DigitalOcean, Hetzner, and others. Pick one you actually have an account on, so it can be tested for real.
+2. **Verifying the clouds we already ship.** Tencent Cloud and Volcengine are implemented from public API documentation and only covered by a simulator. Running them against a real account and reporting (or fixing) what differs is a very useful contribution.
+3. **Windows and Linux.** The code has branches for them but nobody has verified them yet.
+4. **Real-device checks.** Importing the remote subscription on Clash Mi / FlClash / other Mihomo clients, and Hysteria 2 / TUIC deployment.
+5. Documentation, translations, UI polish, and tests.
+
+### Adding a cloud provider
+
+Every provider is one implementation of the `CloudDriver` interface in [`src/main/cloud/drivers/types.ts`](src/main/cloud/drivers/types.ts). Use [`aliyun.ts`](src/main/cloud/drivers/aliyun.ts), [`tencent.ts`](src/main/cloud/drivers/tencent.ts) and [`volcengine.ts`](src/main/cloud/drivers/volcengine.ts) as references.
+
+1. **Driver** — create `src/main/cloud/drivers/<provider>.ts` implementing `CloudDriver`: `queryBalance`, `verify`, `listSpotTypes`, `quoteType`, `launch`, `describe`, `terminate`, `openPorts`. Prices, stock and specs must come from the provider's API, never from hard-coded tables.
+2. **Request signing / HTTP** — if the provider uses a signing scheme we do not have yet, add it to [`src/main/cloud/signing.ts`](src/main/cloud/signing.ts). Keep the zero-dependency rule: Node.js standard library only.
+3. **Regions** — add a live region lookup and a small built-in fallback list in [`src/main/cloud/regions.ts`](src/main/cloud/regions.ts).
+4. **Register it** — add the provider id to `CloudProviderType` in `src/shared/models.ts`, then to the driver map, labels and default regions in `src/main/cloud/orchestrator.ts`, `src/main/server.ts`, `src/main/billing/manager.ts`, `src/renderer/app.ts` and the CLI usage text in `src/cli/index.ts`. A search for `volcengine` shows every place.
+5. **Tests** — extend the simulator in `tests/fakeCloud.ts` and add cases to `tests/noship.test.ts`. Tests must **never** call a real provider or spend money.
+6. **Docs** — update the feature list and platform-support notes in both READMEs, and add an entry to both changelogs. State honestly whether the driver was verified on a real account.
+
+A few rules for provider code: never log or return plain-text AK/SK (errors must scrub them), always set a TTL / scheduled release where the provider supports it, and open only the ports that are needed.
+
+### How to contribute
+
+- **Open an issue first** for any bug fix or new feature, and describe the problem or the proposal. Issues and pull requests are written in **English**.
+- Work on a **branch** (`fix/<issue>-<slug>` or `feat/<issue>-<slug>`) and open a pull request that says `Closes #<issue>`. Changes are merged by a maintainer.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(cloud): add vultr driver`, `fix(vault): …`.
+- Run `npm test` and make sure it passes before you push.
+- **Never commit secrets**: AK/SK, tokens, private keys, node IPs, local absolute paths, or anything from `.noship-chamber/`. Scrub logs before pasting them into an issue.
+- The detailed maintainer workflow (branches, worktrees, versioning, releases) is in [`.codebuddy/skills/noship-dev-conventions/SKILL.md`](.codebuddy/skills/noship-dev-conventions/SKILL.md) (Chinese).
+
+By contributing you agree that your contribution is licensed under the [MIT License](LICENSE) and that you will only add integrations and features that comply with the laws of the relevant jurisdictions and with the target provider's terms of service. See the [disclaimer](#disclaimer).
 
 ## Development
 
@@ -250,4 +288,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE). Use is additionally subject to the [disclaimer](#disclaimer) above.
+[MIT](LICENSE). Use is additionally subject to the [disclaimer](#disclaimer) above. Contributions are welcome — see [Contributing](#contributing).

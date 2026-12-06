@@ -11,6 +11,8 @@ No-Ship（无舰）是一个**零 npm 依赖、纯 TypeScript** 的桌面客户�
 
 > **早期预发布版本（v0.0.1）。** 项目处于早期阶段，仍有已知 bug，接口与数据格式可能在不通知的情况下变更。
 
+> **欢迎共建，尤其欢迎接入更多云厂商。** 目前只支持三家云，其中两家还没有在真实账号上验证过。如果你在用其他云厂商，或者能帮忙验证已有的云厂商，请看[参与共建](#参与共建)。
+
 ![No-Ship：竞价节点页面（深色）](docs/screenshots/tasks.png)
 
 ## 这是什么？
@@ -227,13 +229,49 @@ bin/noship                 CLI 入口
 docs/                      产品与架构说明
 scripts/                   build.mjs（TS 转 JS、macOS 应用包、release）、icon.mjs
 src/shared/                共享领域类型
-src/main/                  主进程：加密、金库、云驱动、部署、Clash、ACME、
+src/main/                  主进程：加密、金库、云驱动（src/main/cloud/drivers）、部署、Clash、ACME、
                            远程订阅、计费看门狗、托盘、本地服务
 src/renderer/              UI（HTML / CSS / TypeScript，本地 SVG 二维码）
 src/cli/                   CLI 实现
 tests/                     使用模拟云与模拟 ACME 服务的端到端测试
 .codebuddy/skills/noship/  AI Skill 定义
 ```
+
+## 参与共建
+
+**No-Ship 的设计目标就是便于扩展，欢迎任何形式的贡献**：提 bug、修复、文档、翻译、测试，以及最重要的——**接入更多云厂商**。
+
+### 最需要的帮助
+
+1. **接入新的云厂商。** 适合的候选（有便宜的竞价 / 抢占式实例、有 HTTP API、能分配公网 IPv4）：AWS、Google Cloud、Azure、Oracle Cloud、华为云、百度智能云、Vultr、Linode（Akamai）、DigitalOcean、Hetzner 等。请选一家你确实有账号的，这样才能真实测试。
+2. **验证已有的云厂商。** 腾讯云和火山引擎是按公开 API 文档实现的，只有模拟器覆盖。用真实账号跑一遍，反馈（或直接修复）与文档不一致的地方，价值很大。
+3. **Windows 与 Linux。** 代码里有对应分支，但还没人验证过。
+4. **真机验证。** 在 Clash Mi / FlClash 等 Mihomo 客户端导入远程订阅，以及 Hysteria 2 / TUIC 节点部署。
+5. 文档、翻译、界面细节和测试。
+
+### 如何接入一个云厂商
+
+每个云厂商就是 [`src/main/cloud/drivers/types.ts`](src/main/cloud/drivers/types.ts) 中 `CloudDriver` 接口的一个实现，可参考 [`aliyun.ts`](src/main/cloud/drivers/aliyun.ts)、[`tencent.ts`](src/main/cloud/drivers/tencent.ts)、[`volcengine.ts`](src/main/cloud/drivers/volcengine.ts)。
+
+1. **驱动**：新建 `src/main/cloud/drivers/<厂商>.ts`，实现 `CloudDriver`：`queryBalance`、`verify`、`listSpotTypes`、`quoteType`、`launch`、`describe`、`terminate`、`openPorts`。价格、库存、规格必须来自云厂商接口，不能写死表格。
+2. **请求签名 / HTTP**：如果厂商的签名方式我们还没有，加到 [`src/main/cloud/signing.ts`](src/main/cloud/signing.ts)。保持零依赖：只用 Node.js 标准库。
+3. **地域**：在 [`src/main/cloud/regions.ts`](src/main/cloud/regions.ts) 中加入实时地域查询和一份简短的内置兜底列表。
+4. **注册**：在 `src/shared/models.ts` 的 `CloudProviderType` 里加上厂商 ID，然后在 `src/main/cloud/orchestrator.ts`、`src/main/server.ts`、`src/main/billing/manager.ts`、`src/renderer/app.ts` 的驱动映射、名称和默认地域中登记，并更新 `src/cli/index.ts` 的用法文本。搜索 `volcengine` 就能找到所有位置。
+5. **测试**：扩展 `tests/fakeCloud.ts` 里的模拟器，并在 `tests/noship.test.ts` 增加用例。测试**绝不能**调用真实云厂商，也不能产生费用。
+6. **文档**：在两份 README 中更新功能列表和平台支持说明，在两份更新日志中增加条目，并如实写明该驱动是否在真实账号上验证过。
+
+对厂商代码的几条要求：不得在日志或返回值里出现明文 AK/SK（错误信息必须抹除），厂商支持时必须设置 TTL / 定时释放，只放行必要的端口。
+
+### 贡献流程
+
+- 任何 bug 修复或新功能，**先提 issue** 说明问题或方案。issue 和 pull request 使用**英文**撰写。
+- 在**分支**上开发（`fix/<issue编号>-<简述>` 或 `feat/<issue编号>-<简述>`），提交 pull request 并写 `Closes #<issue编号>`，由维护者合入。
+- 提交信息遵循 [约定式提交](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，例如 `feat(cloud): add vultr driver`、`fix(vault): …`。
+- 推送前运行 `npm test`，确保通过。
+- **不要提交任何敏感信息**：AK/SK、token、私钥、节点 IP、本机绝对路径，或 `.noship-chamber/` 中的任何内容。把日志贴进 issue 前请先脱敏。
+- 维护者的详细流程（分支、worktree、版本号、发版）见 [`.codebuddy/skills/noship-dev-conventions/SKILL.md`](.codebuddy/skills/noship-dev-conventions/SKILL.md)。
+
+提交贡献即表示你同意你的贡献以 [MIT 许可证](LICENSE) 授权，并且只会加入符合相关司法辖区法律以及目标云厂商服务条款的集成和功能。参见[免责声明](#免责声明)。
 
 ## 开发
 
@@ -250,4 +288,4 @@ npm test        # 构建并运行测试（node:test）
 
 ## 许可证
 
-[MIT](LICENSE)。使用同时受上文[免责声明](#免责声明)约束。
+[MIT](LICENSE)。使用同时受上文[免责声明](#免责声明)约束。欢迎共建，见[参与共建](#参与共建)。
