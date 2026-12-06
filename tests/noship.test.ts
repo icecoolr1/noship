@@ -986,3 +986,48 @@ test('节点自托管远程订阅：放行端口 → SSH 安装 → ACME IP 证�
     fs.rmSync(t.tmpDir, { recursive: true, force: true });
   }
 });
+
+test('阿里云：勾选后节点就绪时异步安装云监控插件，失败只记录原因；默认不安装', async () => {
+  const cloud = makeFakeCloud({ noAgentAks: ['LTAIAgentDeny01'] });
+  const t = await startController({ fetch: cloud.fetch });
+  try {
+    const mk = async (ak: string, sk: string, agent?: boolean) => {
+      const cred = await t.call<CredentialView>('/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: ak, secret_key: sk }),
+      });
+      const r = await t.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+        method: 'POST',
+        body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', count: 1, protocol: 'vless-reality', ttl_seconds: 3600, max_budget_cny: 10, name_prefix: 'Agent', install_monitor_agent: agent }),
+      });
+      return r.data.nodes[0];
+    };
+    const ok = await mk('LTAIAgentOk0001', 'AliAgentSecret001', true);
+    const denied = await mk('LTAIAgentDeny01', 'AliAgentSecret002', true);
+    const off = await mk('LTAIAgentOff0001', 'AliAgentSecret003');
+    assert.equal(ok.install_monitor_agent, true);
+    assert.equal(off.install_monitor_agent, false, '默认关闭');
+    assert.equal(cloud.calls.filter((c) => c.action === 'InstallMonitoringAgent').length, 0, '节点就绪前不调用');
+
+    cloud.bootAll();
+    for (const n of [ok, denied, off]) t.controller.billing.markForSync(n.id);
+    await t.controller.billing.tick();
+    await new Promise((r) => setTimeout(r, 50));
+
+    const calls = cloud.calls.filter((c) => c.action === 'InstallMonitoringAgent');
+    assert.equal(calls.length, 2, '只对勾选的节点调用，且每个节点一次');
+    assert.ok(calls.some((c) => c.params['InstanceIds.1'] === ok.cloud_instance_id));
+    const list = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes;
+    assert.ok(list.every((n) => n.status === 'running'), '安装失败不影响节点');
+    assert.match(list.find((n) => n.id === ok.id)!.monitor_agent_note ?? '', /已提交/);
+    assert.match(list.find((n) => n.id === denied.id)!.monitor_agent_note ?? '', /安装失败.*NoPermission/);
+    assert.equal(list.find((n) => n.id === off.id)!.monitor_agent_note, undefined);
+
+    await t.controller.billing.tick();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(cloud.calls.filter((c) => c.action === 'InstallMonitoringAgent').length, 2, '不会重复安装');
+  } finally {
+    t.close();
+    fs.rmSync(t.tmpDir, { recursive: true, force: true });
+  }
+});

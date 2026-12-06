@@ -155,6 +155,7 @@ Notes:
 - The simplest setup is a **sub-account** granted the provider's ECS/CVM and VPC management permissions, plus billing read-only. The balance action is optional: without it the balance shows "—" but everything else works.
 - If you need a stricter policy, grant exactly the actions above. Missing a read action breaks region / type / price lists; missing a write action breaks launch or release.
 - Static nodes need no cloud credentials at all.
+- Optional, Alibaba Cloud only: the "install CloudMonitor agent" launch option (`--monitor-agent`) calls the **write** action `InstallMonitoringAgent` (RAM permission `cms:InstallMonitoringAgent`) and needs Cloud Assistant on the instance. If it is missing or fails, the node is unaffected and the reason is shown in the node details.
 - A permission error returned by the provider is shown as-is in the UI and CLI.
 
 ### Cloud provider restrictions

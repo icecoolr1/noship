@@ -134,6 +134,10 @@ export interface NodePublicView {
   reclaim_status: 'healthy' | 'reclaim_warning' | 'reclaimed';
   reclaim_notice?: string;
   auto_replenish_on_reclaim: boolean;
+  /** 拉起时勾选了自动安装云监控插件 */
+  install_monitor_agent: boolean;
+  /** 云监控插件安装结果 (已提交 / 失败原因)；未启用时为空 */
+  monitor_agent_note?: string;
   /** 下单时云厂商实时竞价单价；查询不到为 null */
   spot_hourly_price_cny: number | null;
   traffic_price_per_gb_cny: number | null;
@@ -274,6 +278,8 @@ export interface CreateSpotNodesPayload {
   ttl_seconds: number;
   max_budget_cny: number;
   auto_replenish_on_reclaim?: boolean;
+  /** 节点就绪后自动安装云监控插件 (仅阿里云，默认关闭) */
+  install_monitor_agent?: boolean;
   name_prefix: string;
 }
 

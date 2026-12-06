@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Alibaba Cloud spot nodes can optionally install the CloudMonitor agent once they are ready: a checkbox in the launch panel (default off) and `--monitor-agent` in `noship up`. It runs in the background through CloudMonitor `InstallMonitoringAgent`, never blocks or fails the node, and the result is shown in the node details. It needs the extra RAM permission `cms:InstallMonitoringAgent` and relies on Cloud Assistant; Alibaba Cloud documents about a 95% success rate ([#13](https://github.com/icecoolr1/noship/issues/13)).
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

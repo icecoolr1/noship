@@ -245,6 +245,7 @@ export class NavigatorDesktopController {
     const protocol: ProtocolStandard = req.protocol || 'vless-reality';
     const ttlSeconds = req.ttl_seconds > 0 ? req.ttl_seconds : 7200;
     const autoReplenish = req.auto_replenish_on_reclaim ?? true;
+    const installAgent = req.install_monitor_agent === true;
     const instanceType = (req.instance_type || '').trim();
     validateInstanceType(instanceType);
     if (!req.credential_id) throw new Error('请先选择云凭证');
@@ -306,6 +307,7 @@ export class NavigatorDesktopController {
           status_detail: '云端实例创建中',
           reclaim_status: 'healthy',
           auto_replenish_on_reclaim: autoReplenish,
+          install_monitor_agent: installAgent,
           spot_hourly_price_cny: quote.spot_hourly_price_cny,
           traffic_price_per_gb_cny: quote.traffic_price_per_gb_cny,
           latency_ms: null,
@@ -451,7 +453,28 @@ export class NavigatorDesktopController {
       }
     }
     this.vault.patchNode(node.id, patch);
-    if (patch.status === 'running') this.remoteSub.kick();
+    if (patch.status === 'running') {
+      this.remoteSub.kick();
+      if (node.install_monitor_agent) void this.installMonitorAgent(node);
+    }
+  }
+
+  /** 节点就绪后尽力安装云监控插件：异步执行，失败只记录原因，不影响节点 */
+  private async installMonitorAgent(node: NodeRecord): Promise<void> {
+    const note = (text: string): void => {
+      try {
+        this.vault.patchNode(node.id, { monitor_agent_note: text });
+      } catch {
+        /* 节点已被销毁 */
+      }
+    };
+    try {
+      if (!node.credential_id || !this.vault.hasCredential(node.credential_id)) throw new Error('对应云凭证已删除');
+      await this.withCreds(node.credential_id, (creds) => this.cloud.installMonitorAgent(creds, node.region, node.cloud_instance_id));
+      note('已提交云监控插件安装请求，约 1-2 分钟后内存 / 磁盘出现在云监控');
+    } catch (err) {
+      note(`云监控插件安装失败: ${(err as Error).message.slice(0, 200)}`);
+    }
   }
 
   /** 在节点所属云安全组放行端口 (节点订阅服务用) */
@@ -537,6 +560,7 @@ export class NavigatorDesktopController {
           ttl_seconds: remainingTtl,
           max_budget_cny: rec.max_budget_cny,
           auto_replenish_on_reclaim: true,
+          install_monitor_agent: rec.install_monitor_agent === true,
           name_prefix: rec.name.replace(/-[0-9a-f]{6}$/, ''),
         });
         replacement = r.nodes[0];

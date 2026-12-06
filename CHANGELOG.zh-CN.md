@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 阿里云竞价节点可选在就绪后自动安装云监控插件：拉起面板新增复选框（默认关闭），`noship up` 新增 `--monitor-agent`。通过云监控 `InstallMonitoringAgent` 在后台执行，不阻塞也不影响节点，结果显示在节点详情里。需要额外的 RAM 权限 `cms:InstallMonitoringAgent`，并依赖云助手，阿里云文档标注成功率约 95%（[#13](https://github.com/icecoolr1/noship/issues/13)）。
+
 ## [0.2.0] - 2026-12-06
 
 ### 新增

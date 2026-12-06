@@ -254,6 +254,21 @@ export class CloudOrchestrator {
     }
   }
 
+  supportsMonitorAgent(provider: CloudCreds['provider']): boolean {
+    return typeof this.driver(provider).installMonitorAgent === 'function';
+  }
+
+  async installMonitorAgent(creds: CloudCreds, region: string, instanceId: string): Promise<void> {
+    const driver = this.driver(creds.provider);
+    if (!driver.installMonitorAgent) throw new Error('该云厂商暂不支持自动安装监控插件');
+    const api = this.api(creds.ak, creds.sk);
+    try {
+      await driver.installMonitorAgent(api, region, instanceId);
+    } catch (err) {
+      throw new Error(api.scrub((err as Error).message));
+    }
+  }
+
   async openPorts(creds: CloudCreds, region: string, securityGroupId: string, ports: PortRule[]): Promise<void> {
     if (!securityGroupId) throw new Error('节点缺少安全组 ID，无法放行端口');
     const api = this.api(creds.ak, creds.sk);

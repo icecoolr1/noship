@@ -65,6 +65,8 @@ export interface CloudDriver {
   terminate(api: CloudApi, spec: TerminateSpec): Promise<void>;
   /** 推迟云端定时释放时间 (续期)；云厂商没有定时释放功能时为空操作 */
   extendLifetime(api: CloudApi, spec: ExtendSpec): Promise<void>;
+  /** 可选：为实例安装厂商监控插件 (目前仅阿里云)，尽力而为 */
+  installMonitorAgent?(api: CloudApi, region: string, instanceId: string): Promise<void>;
   /** 安全组放行入站端口 (幂等，规则已存在视为成功) */
   openPorts(api: CloudApi, region: string, securityGroupId: string, ports: PortRule[]): Promise<void>;
 }

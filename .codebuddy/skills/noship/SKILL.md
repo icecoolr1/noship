@@ -53,6 +53,7 @@ description: This skill should be used when the user wants to apply for, provisi
 ```
 - 返回 `{ nodes, errors }`：部分台数失败时 `errors` 中有原因（如库存不足、权限不足），如实转告用户。
 - 新节点状态依次为 `provisioning`（已下单）→ `booting`（已分配 IP，安装 sing-box）→ `running`，通常需要 1–5 分钟；用 `tasks --json` 查看进度，`status_detail` 为当前说明。15 分钟未就绪会变为 `failed`。
+- 阿里云可加 `--monitor-agent`，节点就绪后异步安装云监控插件（默认关闭，需 `cms:InstallMonitoringAgent` 权限，失败不影响节点）。
 - 到期（`--ttl`）或估算费用达到 `--budget` 时自动释放；阿里云 / 腾讯云同时设置了云端定时释放。
 
 ### 6. 纳管包年包月常态化节点（自动执行 Ed25519 密钥轮换）

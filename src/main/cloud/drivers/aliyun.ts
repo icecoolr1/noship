@@ -22,6 +22,8 @@ const ECS = 'ecs.aliyuncs.com';
 const VPC = 'vpc.aliyuncs.com';
 const ECS_V = '2014-05-26';
 const VPC_V = '2016-04-28';
+const CMS = 'metrics.cn-hangzhou.aliyuncs.com';
+const CMS_V = '2019-01-01';
 const NAME = 'noship';
 
 const PREFER = [
@@ -328,6 +330,11 @@ export const aliyunDriver: CloudDriver = {
       InstanceId: spec.instanceId,
       AutoReleaseTime: isoUtcSeconds(spec.releaseAt),
     });
+  },
+
+  async installMonitorAgent(api, _region, instanceId) {
+    // CloudMonitor 数据集中，任一地域入口均可调用；要求实例已装云助手，官方成功率约 95%
+    await api.aliyun(CMS, CMS_V, 'InstallMonitoringAgent', { InstanceIds: [instanceId], Force: false });
   },
 
   async terminate(api, spec) {

@@ -81,6 +81,8 @@ export interface NodeRecord {
   reclaim_status?: 'healthy' | 'reclaim_warning' | 'reclaimed';
   reclaim_notice?: string;
   auto_replenish_on_reclaim?: boolean;
+  install_monitor_agent?: boolean;
+  monitor_agent_note?: string;
   spot_hourly_price_cny: number | null;
   traffic_price_per_gb_cny: number | null;
   latency_ms: number | null;
@@ -652,6 +654,8 @@ export function calculateNodePublicView(n: NodeRecord): NodePublicView {
     reclaim_status: n.reclaim_status ?? 'healthy',
     reclaim_notice: n.reclaim_notice,
     auto_replenish_on_reclaim: n.auto_replenish_on_reclaim ?? true,
+    install_monitor_agent: n.install_monitor_agent ?? false,
+    monitor_agent_note: n.monitor_agent_note,
     spot_hourly_price_cny: price,
     traffic_price_per_gb_cny: typeof n.traffic_price_per_gb_cny === 'number' ? n.traffic_price_per_gb_cny : null,
     accrued_cost_cny: accrued,
