@@ -8,17 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
-
-- A "Terminal" page to log in to a running spot or static node from the client. It runs the system `ssh -tt` with the node's own key; the key is decrypted only while connecting. The terminal API (`/api/v1/terminal/*`) accepts loopback connections only, requires a matching `Host` / `Origin` and a random per-session token, allows at most 5 sessions, and closes a session after 15 idle minutes or when its node is destroyed. Colors use the theme variables (light and dark). Full-screen programs such as `vim` are only partly supported; this is not exposed through the CLI or the AI Skill ([#7](https://github.com/icecoolr1/noship/issues/7)).
-- Alibaba Cloud spot nodes now install the CloudMonitor agent silently in the background once they are ready, so memory and disk can come from CloudMonitor. It uses CloudMonitor `InstallMonitoringAgent`, never blocks or fails the node, and ignores errors. It needs the RAM permission `cms:InstallMonitoringAgent` and relies on Cloud Assistant; without them nothing changes ([#13](https://github.com/icecoolr1/noship/issues/13)).
-- Node cards on the Tasks page get "Monitoring" and "SSH" buttons. "Monitoring" opens the Monitoring page and highlights that node; "SSH" opens the Terminal page and connects to the node directly (if the terminal is already connected to another node, it asks you to disconnect first) ([#10](https://github.com/icecoolr1/noship/issues/10)).
-
 ## [0.3.0] - 2026-12-07
 
 ### Added
 
 - A "Monitoring" page and `noship metrics [--refresh]` show CPU, memory and disk usage per node with a short history (latest 60 samples, one per minute). Spot nodes read the cloud provider's monitoring API (Alibaba Cloud CloudMonitor `DescribeMetricLast`, Tencent Cloud Monitor `GetMonitorData`, Volcengine VolcObserve `GetMetricData`); static nodes have no cloud credential, so metrics are collected over SSH. Missing data is shown as "no data"; when a spot node's cloud monitoring has no memory or disk data (no agent installed), they are filled in over SSH from the node itself. New HTTP endpoints: `GET /api/v1/metrics` and `POST /api/v1/metrics/refresh`. The monitoring read action is optional; see "Required API permissions" in the README. The Tencent Cloud and Volcengine monitoring calls are covered by the simulator only ([#6](https://github.com/icecoolr1/noship/issues/6)).
+- A "Terminal" page to log in to a running spot or static node from the client. It runs the system `ssh -tt` with the node's own key; the key is decrypted only while connecting. The terminal API (`/api/v1/terminal/*`) accepts loopback connections only, requires a matching `Host` / `Origin` and a random per-session token, allows at most 5 sessions, and closes a session after 15 idle minutes or when its node is destroyed. Colors use the theme variables (light and dark). Full-screen programs such as `vim` are only partly supported; this is not exposed through the CLI or the AI Skill ([#7](https://github.com/icecoolr1/noship/issues/7)).
+- Alibaba Cloud spot nodes now install the CloudMonitor agent silently in the background once they are ready, so memory and disk can come from CloudMonitor. It uses CloudMonitor `InstallMonitoringAgent`, never blocks or fails the node, and ignores errors. It needs the RAM permission `cms:InstallMonitoringAgent` and relies on Cloud Assistant; without them nothing changes ([#13](https://github.com/icecoolr1/noship/issues/13)).
+- Node cards on the Tasks page get "Monitoring" and "SSH" buttons. "Monitoring" opens the Monitoring page and highlights that node; "SSH" opens the Terminal page and connects to the node directly (if the terminal is already connected to another node, it asks you to disconnect first) ([#10](https://github.com/icecoolr1/noship/issues/10)).
 
 ## [0.2.1] - 2026-12-06
 
