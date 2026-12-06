@@ -11,6 +11,75 @@ No-Ship（无舰）是一个**零 npm 依赖、纯 TypeScript** 的桌面客户�
 
 > **早期预发布版本（v0.0.1）。** 项目处于早期阶段，仍有已知 bug，接口与数据格式可能在不通知的情况下变更。
 
+![No-Ship：竞价节点页面（深色）](docs/screenshots/tasks.png)
+
+## 这是什么？
+
+一句话：**把云账号的 AccessKey 交给 No-Ship，点一下「拉起」，几分钟后你就在廉价的竞价实例上拥有了自己的代理节点，并且已经能导入 Clash；用完一键销毁，立刻停止计费。**
+
+手动搭一台代理节点要经历：买服务器、SSH 登录、安装协议、手写 Clash 配置，还得记得删机器，否则一直扣费。No-Ship 把这整个生命周期自动化了：
+
+| 没有 No-Ship | 使用 No-Ship |
+| --- | --- |
+| 在云控制台里凭感觉选地域和机型 | 实时列出地域、机型、**竞价价格与库存** |
+| SSH 登录，安装并配置协议（VLESS Reality / Hysteria 2 / TUIC / SS-2022） | 通过 SSH 自动部署，并禁用密码登录、轮换密钥 |
+| 手写 Clash / Mihomo 配置，IP 变了再改 | 自动生成订阅；手机可用 HTTPS 订阅链接或二维码导入 |
+| 忘记释放服务器，收到意外账单 | TTL、单节点预算上限、云端定时释放，以及实例内超时关机兜底 |
+| 竞价实例被回收，断网才发现 | 看门狗发现回收后，可在同地域自动补齐新节点 |
+| 密钥留在 shell 历史和笔记里 | 所有机密存放在本地加密金库，销毁时擦除 |
+
+**适合谁？** 想用自己的云账号，了解多云竞价实例、IP 证书（ACME）与 Mihomo 配置如何配合的学习者。它是纯本地工具：没有 No-Ship 服务端，不上传任何数据，你的电脑也不转发任何流量。
+
+### 工作原理
+
+```text
+ 你的云 AK/SK                         阿里云 / 腾讯云 / 火山引擎 API
+ （加密封存在金库）  ───────────────▶  创建竞价实例 + 网络 + 安全组
+                                                │
+                                                ▼
+                       SSH 部署 sing-box（VLESS Reality / Hy2 / TUIC / SS-2022）
+                                                │
+                                                ▼
+        节点公网 IP ◀── Mihomo YAML ◀── No-Ship（桌面应用 / 托盘 / CLI / AI Skill）
+                                                │
+                       ┌────────────────────────┼─────────────────────────┐
+                       ▼                        ▼                         ▼
+              Clash Verge Rev            手机：HTTPS 远程订阅        分享链接 / 二维码
+              （一键导入）             （节点公网 IP 的 Let's Encrypt 证书）  （单节点）
+```
+
+### 界面截图
+
+下列截图使用模拟云环境生成（没有真实实例和真实密钥），IP 为文档保留地址。
+
+**竞价节点** —— 带实时价格的拉起表单，以及运行中节点的延迟、估算费用与剩余存活时间。支持深色 / 浅色 / 跟随系统主题。
+
+| 深色 | 浅色 |
+| --- | --- |
+| ![竞价节点（深色）](docs/screenshots/tasks.png) | ![竞价节点（浅色）](docs/screenshots/tasks-light.png) |
+
+**订阅** —— 一键导入 Clash Verge Rev、面向手机的节点 HTTPS 远程订阅，以及单节点二维码。
+
+![订阅页面](docs/screenshots/subscription.png)
+
+**凭证** —— AK/SK 先经云 API 校验再用 AES-256-GCM 封存，之后只显示脱敏值；页面同时给出等价的 CLI 命令。
+
+![凭证页面](docs/screenshots/credentials.png)
+
+**账单** —— 实时燃烧率、各云厂商估算费用与账户余额，以及销毁与回收审计记录。
+
+![账单页面](docs/screenshots/billing.png)
+
+### 快速开始
+
+```bash
+git clone https://github.com/icecoolr1/noship.git && cd noship
+npm test                      # 构建并运行测试（使用模拟云，不产生费用）
+open dist/mac/No-Ship.app     # macOS
+```
+
+然后：**凭证** → 录入 AccessKey → **竞价节点** → 选择地域 / 机型 → **拉起** → **订阅** → 导入 Clash Verge Rev。环境要求与 release 压缩包见[安装](#安装)。
+
 ---
 
 ## 免责声明

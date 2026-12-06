@@ -11,6 +11,75 @@ No-Ship (无舰) is a zero-dependency, pure TypeScript desktop client that orche
 
 > **Early pre-release (v0.0.1).** The project is in an early stage and still has known bugs; interfaces and data formats may change without notice.
 
+![No-Ship: spot nodes dashboard (dark)](docs/screenshots/tasks.png)
+
+## What is it?
+
+In one sentence: **you give No-Ship your cloud account key, click "launch", and a few minutes later you have your own proxy servers on cheap spot instances, already imported into Clash — when you are done, one click destroys them and stops billing.**
+
+Running your own proxy node by hand means buying a server, SSH-ing in, installing a protocol, writing a Clash config, and remembering to delete the server so it does not keep charging you. No-Ship automates that whole life cycle:
+
+| Without No-Ship | With No-Ship |
+| --- | --- |
+| Create a server in the cloud console, pick a region and instance type by guessing | Live regions, instance types, **spot prices and stock** are listed for you |
+| SSH in, install and configure a protocol (VLESS Reality / Hysteria 2 / TUIC / SS-2022) | Deployed automatically over SSH; passwords are disabled and the key is rotated |
+| Hand-write a Clash / Mihomo config and keep the IPs up to date | Subscription is generated for you; phones get an HTTPS subscription link or QR code |
+| Forget the server, get a surprise bill | TTL, per-node budget cap, cloud-side scheduled release and an on-instance shutdown fallback |
+| Spot instance gets reclaimed, you notice when the network drops | A watchdog detects reclaim and can launch a replacement in the same region |
+| Keys left in shell history and notes | Everything secret lives in an encrypted local vault and is wiped on destroy |
+
+**Who is it for?** People who want to learn how multi-cloud spot instances, ACME-on-IP certificates and Mihomo configs fit together, using their own cloud account. It is a local tool: there is no No-Ship server, nothing is uploaded, and your machine does not relay any traffic.
+
+### How it works
+
+```text
+ your cloud AK/SK                    Alibaba / Tencent / Volcengine API
+ (sealed in the vault)  ───────────▶  create spot instance + network + security group
+                                                │
+                                                ▼
+                          SSH deploy sing-box (VLESS Reality / Hy2 / TUIC / SS-2022)
+                                                │
+                                                ▼
+        node public IP ◀── Mihomo YAML ◀── No-Ship (desktop app / tray / CLI / AI Skill)
+                                                │
+                       ┌────────────────────────┼─────────────────────────┐
+                       ▼                        ▼                         ▼
+              Clash Verge Rev          Phone: HTTPS subscription    Share link / QR code
+              (one-click import)       (Let's Encrypt on node IP)   (single node)
+```
+
+### Screenshots
+
+The UI is currently in Chinese. The screenshots below use a simulated cloud (no real instances, no real keys); the IPs are documentation addresses.
+
+**Spot nodes** — launch form with live prices, and running nodes with latency, estimated cost and remaining TTL. Dark / light / follow-system themes are supported.
+
+| Dark | Light |
+| --- | --- |
+| ![Spot nodes, dark](docs/screenshots/tasks.png) | ![Spot nodes, light](docs/screenshots/tasks-light.png) |
+
+**Subscription** — one-click Clash Verge Rev import, per-node HTTPS remote subscription for phones, and single-node QR codes.
+
+![Subscription page](docs/screenshots/subscription.png)
+
+**Credentials** — AK/SK are validated against the cloud API, then sealed with AES-256-GCM; only masked values are ever shown again. The page also shows the equivalent CLI command.
+
+![Credentials page](docs/screenshots/credentials.png)
+
+**Billing** — running burn rate, estimated cost per cloud, account balance and the audit log of destroyed nodes.
+
+![Billing page](docs/screenshots/billing.png)
+
+### Quick start
+
+```bash
+git clone https://github.com/icecoolr1/noship.git && cd noship
+npm test                      # build and run the tests (uses a simulated cloud, no cost)
+open dist/mac/No-Ship.app     # macOS
+```
+
+Then: **Credentials** → add an AccessKey → **Spot nodes** → pick region / instance type → **Launch** → **Subscription** → import into Clash Verge Rev. Requirements and the release archive are described in [Install](#install).
+
 ---
 
 ## Disclaimer
