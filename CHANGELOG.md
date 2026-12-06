@@ -8,11 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-06
+## [0.3.0] - 2026-12-07
 
 ### Added
 
 - A "Monitoring" page and `noship metrics [--refresh]` show CPU, memory and disk usage per node with a short history (latest 60 samples, one per minute). Spot nodes read the cloud provider's monitoring API (Alibaba Cloud CloudMonitor `DescribeMetricLast`, Tencent Cloud Monitor `GetMonitorData`, Volcengine VolcObserve `GetMetricData`); static nodes have no cloud credential, so metrics are collected over SSH. Missing data is shown as "no data"; when a spot node's cloud monitoring has no memory or disk data (no agent installed), they are filled in over SSH from the node itself. New HTTP endpoints: `GET /api/v1/metrics` and `POST /api/v1/metrics/refresh`. The monitoring read action is optional; see "Required API permissions" in the README. The Tencent Cloud and Volcengine monitoring calls are covered by the simulator only ([#6](https://github.com/icecoolr1/noship/issues/6)).
+
+## [0.2.1] - 2026-12-06
+
+### Fixed
+
+- The renew control now sits at the top-right of each running spot node card with a duration menu (+1h to +1d), instead of a native select inside the expanded card. The result of a renewal is shown under the node name (green on success, red with the reason on failure) as well as in a toast ([#15](https://github.com/icecoolr1/noship/issues/15)).
+
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- Spot nodes can be renewed: a duration select and a "Renew" button in the node card, `noship extend <NODE_ID> --hours N` and `POST /api/v1/nodes/:id/extend`. The on-instance poweroff timer, the cloud-side scheduled release (Alibaba Cloud / Tencent Cloud) and the local expiry are moved together; the local expiry changes only if the first two steps succeed. A node must be running, one renewal is 30 minutes to 7 days, and at most 30 days may remain afterwards. The budget cap is not raised ([#11](https://github.com/icecoolr1/noship/issues/11)).
 
 ## [0.1.0] - 2026-12-06
 
@@ -56,7 +68,9 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icecoolr1/noship/compare/v0.0.3...v0.1.0
 [0.0.3]: https://github.com/icecoolr1/noship/compare/v0.0.2...v0.0.3

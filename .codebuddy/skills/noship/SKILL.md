@@ -64,6 +64,13 @@ description: This skill should be used when the user wants to apply for, provisi
 ### 竞价回收说明
 回收由桌面端自动处理，没有手动命令：阿里云在回收前约 5 分钟会把节点标为 `reclaim_warning`；腾讯云 / 火山引擎无预告，实例消失后判定为已回收。已回收节点的密钥会被擦除，若剩余存活时长 > 10 分钟会自动补齐 1 台新节点（同样会扣费）。结果见 `billing --json` 的审计记录。
 
+### 续期竞价节点
+```bash
+./bin/noship extend <NODE_ID> --hours 2 --json   # 0.5 到 168 小时；节点须为 running
+```
+- 把节点的自动释放时间往后推迟：依次更新节点内关机定时器、云端定时释放（阿里云 / 腾讯云）和本地到期时间，任一步失败都不会改本地到期时间。续期会让节点多运行、多计费，**先向用户确认时长**。
+- 续期后剩余时间最多 30 天；单次最长 7 天。预算上限不会因续期而提高，到达预算上限的节点仍会被自动销毁。
+
 ### 7. 导出 Clash Verge Rev 桌面端订阅、手机远程订阅、单节点分享链接或局域网一次性订阅
 ```bash
 ./bin/noship clash --json          # 订阅链接 + YAML 预览 + share_links + remote_subscription_url

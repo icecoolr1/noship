@@ -21,6 +21,8 @@ export interface FakeInstance {
   status: string;
   ip: string;
   recycling?: boolean;
+  /** 云端定时释放时间 (阿里云 AutoReleaseTime / 腾讯云 ActionTimer) */
+  releaseAt?: string;
   userData: string;
 }
 
@@ -193,7 +195,7 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
         return json({ Images: { Image: [{ ImageId: 'debian_12_8_x64_20G_alibase_20241201.vhd', ImageName: 'debian_12_8_x64_20G_alibase_20241201.vhd', CreationTime: '2024-12-01' }] } });
       case 'RunInstances': {
         const id = nextId('i-j6c');
-        instances.set(id, { provider: 'aliyun', id, region, zone: p.ZoneId, type: p.InstanceType, status: 'Pending', ip: '', userData: p.UserData });
+        instances.set(id, { provider: 'aliyun', id, region, zone: p.ZoneId, type: p.InstanceType, status: 'Pending', ip: '', userData: p.UserData, releaseAt: p.AutoReleaseTime });
         return json({ InstanceIdSets: { InstanceIdSet: [id] } });
       }
       case 'DescribeInstances': {
@@ -210,6 +212,12 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
             })),
           },
         });
+      }
+      case 'ModifyInstanceAutoReleaseTime': {
+        const inst = instances.get(p.InstanceId);
+        if (!inst) return err('InvalidInstanceId.NotFound', 'not found');
+        inst.releaseAt = p.AutoReleaseTime;
+        return json({ RequestId: 'r' });
       }
       case 'DeleteInstances': {
         const id = p['InstanceId.1'];
@@ -291,12 +299,30 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
         return ok({ ImageSet: [{ ImageId: 'img-debian12', OsName: 'Debian 12.4 64bit', ImageName: 'Debian 12.4 64位', CreatedTime: '2024-12-01' }] });
       case 'RunInstances': {
         const id = nextId('ins-');
-        instances.set(id, { provider: 'tencent', id, region, zone: body.Placement.Zone, type: body.InstanceType, status: 'PENDING', ip: '', userData: body.UserData });
+        instances.set(id, { provider: 'tencent', id, region, zone: body.Placement.Zone, type: body.InstanceType, status: 'PENDING', ip: '', userData: body.UserData, releaseAt: body.ActionTimer?.ActionTime });
         return ok({ InstanceIdSet: [id] });
       }
       case 'DescribeInstances': {
         const list = (body.InstanceIds ?? []).map((id: string) => instances.get(id)).filter(Boolean) as FakeInstance[];
         return ok({ InstanceSet: list.map((i) => ({ InstanceId: i.id, InstanceState: i.status, PublicIpAddresses: i.ip ? [i.ip] : null })) });
+      }
+      case 'DescribeInstancesActionTimer': {
+        const list = (body.InstanceIds ?? []).map((id: string) => instances.get(id)).filter((i: FakeInstance | undefined) => i?.releaseAt);
+        return ok({ ActionTimers: list.map((i: FakeInstance) => ({ ActionTimerId: `timer-${i.id}`, InstanceId: i.id, ActionTime: i.releaseAt, Status: 'UNDO', TimerAction: 'TerminateInstances' })) });
+      }
+      case 'DeleteInstancesActionTimer': {
+        for (const tid of body.ActionTimerIds as string[]) {
+          const inst = instances.get(tid.replace(/^timer-/, ''));
+          if (inst) inst.releaseAt = undefined;
+        }
+        return ok({});
+      }
+      case 'ImportInstancesActionTimer': {
+        const inst = instances.get(body.InstanceIds[0]);
+        if (!inst) return err('InvalidInstanceId.NotFound', 'not found');
+        if (inst.releaseAt) return err('FailedOperation.MutActionTimerExist', 'timer exists');
+        inst.releaseAt = body.ActionTimer.ActionTime;
+        return ok({ ActionTimerIds: [`timer-${inst.id}`] });
       }
       case 'TerminateInstances': {
         const id = body.InstanceIds[0];

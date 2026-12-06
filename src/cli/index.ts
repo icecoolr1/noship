@@ -397,6 +397,19 @@ async function main(): Promise<void> {
       break;
     }
 
+    case 'extend': {
+      const nodeId = subCmd || String(flags.id || '');
+      const hours = Number(flags.hours ?? 1);
+      if (!nodeId || !Number.isFinite(hours) || hours <= 0) {
+        throw new Error('用法: noship extend <node_id> [--hours 1]  (0.5 到 168 小时)');
+      }
+      const node = await apiCall<NodePublicView>(`/nodes/${encodeURIComponent(nodeId)}/extend`, {
+        method: 'POST',
+        body: JSON.stringify({ add_seconds: Math.round(hours * 3600) }),
+      });
+      output(node, `⏳ 节点 [${node.id}] ${node.name} 已续期 ${hours} 小时，剩余存活时间 ${Math.floor(node.remaining_ttl_seconds / 3600)}h ${Math.floor((node.remaining_ttl_seconds % 3600) / 60)}m`);
+      break;
+    }
     case 'down':
     case 'scuttle': {
       if (flags.all || subCmd === 'all') {
@@ -484,6 +497,7 @@ async function main(): Promise<void> {
           '  noship ls | noship tasks                               查看活跃节点任务大盘',
           '  noship clash [--yaml] [--links] [--mobile-qr]          Clash Verge Rev 订阅 / 节点分享链接 / 手机一次性订阅',
           '  noship clash --remote [--remote-sync] [--remote-rotate --yes]  手机远程订阅 (节点自托管 HTTPS) 状态 / 立即同步 / 更换令牌',
+          '  noship extend <node_id> [--hours 1]                    续期：推迟竞价节点的自动释放时间 (同步更新云端定时释放)',
           '  noship down <node_id> [--force] | noship down --all    释放云端实例并 3 遍覆写擦除密钥',
           '  noship metrics [--refresh]                             查看节点 CPU / 内存 / 磁盘 (--refresh 立即采集一次)',
           '  noship billing                                         查看多云实时账单与回收自沉审计流水',
