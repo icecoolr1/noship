@@ -50,6 +50,23 @@ Running your own proxy node by hand means buying a server, SSH-ing in, installin
               (one-click import)       (Let's Encrypt on node IP)   (single node)
 ```
 
+### Spot nodes and static nodes
+
+No-Ship manages two kinds of nodes. They differ in who owns the server and who ends its life.
+
+| | **Spot node** (竞价节点) | **Static node** (常态 / 常驻节点) |
+| --- | --- | --- |
+| What it is | A cheap, pay-as-you-go **spot (preemptible) instance** that No-Ship creates in your cloud account through the provider API | A server you **already own** — typically a monthly or yearly instance, or any VPS reachable over SSH |
+| How it is added | Pick provider, region, instance type, protocol, count, lifetime and budget, then launch (UI, CLI or AI Skill) | Give No-Ship the IP and an SSH **private key** (PEM); it logs in over SSH, **disables password login**, **rotates the key** to a fresh one, and installs sing-box |
+| Cloud API key needed | Yes (to create, query and release instances) | No |
+| Lifetime | Temporary. Released automatically at the end of its **TTL** or when it reaches its **per-node budget**; cloud-side scheduled release is also set on Alibaba / Tencent | Long-lived. No TTL, no automatic release |
+| Can be reclaimed by the provider | Yes. A watchdog detects it and can launch a replacement in the same region | No |
+| Cost | Hourly spot price × runtime (an estimate) | Optional: enter your monthly fee and it is converted to an hourly figure |
+| HTTPS remote subscription | Yes, each running spot node can serve it | No (static nodes still appear in the generated Clash config and share links) |
+| What "destroy" does | Releases the cloud instance, then wipes the keys | Only removes it from No-Ship and wipes its keys locally. **Your server is not deleted.** |
+
+Use spot nodes when you want disposable, cheap, short-lived nodes; use static nodes when you already pay for a server and just want it managed and added to your subscription. For static nodes, **you must open the protocol port in your own security group / firewall** — No-Ship does not touch the cloud console for hosts it did not create.
+
 ### Screenshots
 
 The UI is currently in Chinese. The screenshots below use a simulated cloud (no real instances, no real keys); the IPs are documentation addresses.
@@ -123,6 +140,19 @@ Only Alibaba Cloud has been exercised against a real account (balance, prices, o
 - macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes).
 - A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—").
 - Spot nodes must be able to reach GitHub (to download sing-box). Remote subscription needs the node's TCP port 80 reachable from the public Internet; in mainland China regions port 80 may be blocked by the provider without ICP filing.
+
+### Cloud provider restrictions
+
+No-Ship calls your cloud provider's APIs on your behalf, so **everything the provider restricts still applies**, and these rules can change at any time without notice. Please read the provider's current documentation and console prompts **before you start**. Examples:
+
+- **Account balance or deposit.** Alibaba Cloud, for instance, may require your account to hold more than ¥100 before it lets you create spot instances. If your balance is lower, ordering will fail even though the credentials are valid.
+- **Real-name verification, account status and payment method** may be required before any instance can be created.
+- **Quotas and stock.** Spot capacity, per-region instance limits and vCPU quotas differ by account and change constantly; a type listed as available can still sell out before you order.
+- **Region and network rules.** Some regions have extra rules, such as ICP filing for mainland China (port 80 is often blocked without it, which breaks the HTTPS remote subscription), or limits on outbound traffic and public IPs.
+- **Price and reclaim behavior.** Spot prices fluctuate and instances can be reclaimed at any time; the price No-Ship shows is the provider's price at that moment.
+- **Terms of service.** Using a cloud server for the purpose you have in mind may be restricted by the provider's terms or by local law. That is your responsibility; see the [disclaimer](#disclaimer).
+
+When an order fails, No-Ship shows the provider's error message; start there. No-Ship cannot work around these limits.
 
 ## Install
 
