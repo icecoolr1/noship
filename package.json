@@ -1,7 +1,7 @@
 {
   "name": "noship-desktop",
   "productName": "No-Ship",
-  "version": "0.0.3",
+  "version": "0.1.0",
   "description": "No-Ship — zero-dependency TypeScript desktop client that orchestrates multi-cloud spot nodes and generates Clash Verge Rev / Mihomo configs. For learning and research only.",
   "license": "MIT",
   "repository": {
