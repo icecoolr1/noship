@@ -86,6 +86,7 @@ interface AppState {
   launchOpen: boolean;
   expandedNodeId: string;
   renewMenuId: string;
+  monitorFocusId: string;
   extendingId: string;
   extendResult: { id: string; ok: boolean; msg: string } | null;
   confirmPanic: boolean;
@@ -155,6 +156,7 @@ const state: AppState = {
   launchOpen: true,
   expandedNodeId: '',
   renewMenuId: '',
+  monitorFocusId: '',
   extendingId: '',
   extendResult: null,
   confirmPanic: false,
@@ -661,6 +663,14 @@ function renderTaskCard(n: NodePublicView): string {
           <div class="task-meta">
             ${esc(PROVIDER_SHORT[n.provider])} · ${esc(n.region)} · ${esc(n.instance_type)} · ${esc(proto)} · ${relTime(n.created_at)}
           </div>
+          ${
+            n.status === 'running' && n.public_ip
+              ? `<div class="task-quick">
+            <span class="btn sm" role="button" tabindex="0" data-open-monitor="${esc(n.id)}" title="查看该节点的 CPU / 内存 / 磁盘">${icon('pulse', 14)} 监控</span>
+            <span class="btn sm" role="button" tabindex="0" data-open-ssh="${esc(n.id)}" title="打开终端并 SSH 登录该节点">${icon('terminal', 14)} SSH</span>
+          </div>`
+              : ''
+          }
           ${n.reclaim_status === 'reclaim_warning' && n.reclaim_notice ? `<div class="task-notice">${icon('warn', 13)} ${esc(n.reclaim_notice)}</div>` : ''}
           ${result ? `<div class="extend-result ${result.ok ? 'ok' : 'err'}" role="status">${icon(result.ok ? 'shield' : 'warn', 13)}<span>${esc(result.msg)}</span></div>` : ''}
           ${n.status !== 'running' && n.status_detail ? `<div class="task-notice ${n.status === 'failed' ? '' : 'info'}">${icon(n.status === 'failed' ? 'warn' : 'refresh', 13)} ${esc(n.status_detail)}</div>` : ''}
@@ -1395,7 +1405,7 @@ function sparkline(history: MetricSample[], key: 'cpu_pct' | 'mem_pct' | 'disk_p
 function renderMonitorCard(n: NodeMetricsView): string {
   const l = n.latest;
   return `
-    <article class="mon-card">
+    <article class="mon-card ${state.monitorFocusId === n.node_id ? 'is-focus' : ''}" data-mon-node="${esc(n.node_id)}">
       <div class="mon-head">
         <span class="prov-badge ${n.provider}">${PROVIDER_SHORT[n.provider].slice(0, 1)}</span>
         <div class="task-main">
@@ -1410,6 +1420,12 @@ function renderMonitorCard(n: NodeMetricsView): string {
       </div>
       ${n.error ? `<div class="mon-note">${icon('warn', 13)}<span>${esc(n.error)}</span></div>` : ''}
     </article>`;
+}
+
+function scrollToMonitorNode(): void {
+  const id = state.monitorFocusId;
+  if (!id) return;
+  document.querySelector(`[data-mon-node="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
 }
 
 function renderMonitor(): string {
@@ -1486,12 +1502,50 @@ async function guarded(fn: () => Promise<void>): Promise<void> {
 function bindEvents(): void {
   on('[data-view]', 'click', (el) => {
     state.view = el.dataset.view as View;
+    state.monitorFocusId = '';
     state.confirmPanic = false;
     renderApp();
     if (state.view === 'monitor') void api<MetricsSnapshot>('/metrics').then((m) => { state.metrics = m; renderApp(); }).catch(() => undefined);
   });
 
   on('#btn-new-task', 'click', () => focusComposer());
+
+  // 节点卡片快捷入口：跳到监控页并定位到该节点 / 打开终端并直接 SSH 连接
+  for (const sel of ['[data-open-monitor]', '[data-open-ssh]']) {
+    on(sel, 'keydown', (el, ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        el.click();
+      }
+    });
+  }
+  on('[data-open-monitor]', 'click', (el) => {
+    state.monitorFocusId = el.dataset.openMonitor ?? '';
+    state.view = 'monitor';
+    state.confirmPanic = false;
+    renderApp();
+    scrollToMonitorNode();
+    void api<MetricsSnapshot>('/metrics')
+      .then((m) => {
+        state.metrics = m;
+        renderApp();
+        scrollToMonitorNode();
+      })
+      .catch(() => undefined);
+  });
+  on('[data-open-ssh]', 'click', (el) => {
+    const id = el.dataset.openSsh ?? '';
+    const t = state.term;
+    state.view = 'terminal';
+    state.confirmPanic = false;
+    if (t.status === 'open' || t.status === 'connecting') {
+      renderApp();
+      if (t.nodeId !== id) toast('终端已连接其他节点，请先断开再连接', 'error');
+      return;
+    }
+    t.nodeId = id;
+    void termConnect();
+  });
 
   // 审计列表：搜索（防抖后从头加载）、手动加载更多、滚动到底部懒加载
   on('#audit-q', 'input', (el) => {
@@ -1649,7 +1703,8 @@ function bindEvents(): void {
   on('#c-launch', 'click', () => void launchSpot());
 
   // task cards
-  on('[data-toggle-node]', 'click', (el) => {
+  on('[data-toggle-node]', 'click', (el, ev) => {
+    if ((ev.target as HTMLElement).closest('[data-open-monitor],[data-open-ssh]')) return;
     const id = el.dataset.toggleNode ?? '';
     state.expandedNodeId = state.expandedNodeId === id ? '' : id;
     state.renewMenuId = '';

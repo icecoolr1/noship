@@ -802,6 +802,21 @@ select.placeholder {
   z-index: 20;
 }
 
+.task-quick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.task-quick .btn {
+  cursor: pointer;
+}
+
+.mon-card.is-focus {
+  border-color: var(--accent);
+}
+
 .task-renew {
   position: absolute;
   top: 50%;
