@@ -151,6 +151,16 @@ export class NodeProvisioner {
     }
   }
 
+  /** 把节点的 OpenSSH 私钥交给回调使用，回调返回后立即清零 (回调需同步完成对私钥的使用，例如写入临时文件) */
+  withSshKey<T>(sealed: EncryptedEnvelope, nodeId: string, fn: (key: Buffer) => T): T {
+    const key = this.withOpenSSHKey(sealed, nodeId);
+    try {
+      return fn(key);
+    } finally {
+      zeroBuffer(key);
+    }
+  }
+
   private withOpenSSHKey(sealed: EncryptedEnvelope, nodeId: string): Buffer {
     const pem = this.engine.open(sealed, `node-ssh-key:${nodeId}`);
     try {

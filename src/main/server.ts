@@ -22,6 +22,7 @@ import { NodeMetricsCollector, parseSshMetrics, SSH_METRICS_SCRIPT } from './met
 import { probeTcp, systemSshRunner, type SshRunner, type TcpProber } from './net/remote.js';
 import { NodeProvisioner } from './provisioner/provisioner.js';
 import { RemoteSubscriptionManager } from './subscription/remoteSub.js';
+import { TerminalSessionManager, clampSize, type TerminalSpawner } from './terminal/sessions.js';
 import { SystemTrayManager } from './tray/systemTray.js';
 import { calculateNodePublicView, ChamberVault, type NodeRecord } from './vault/vault.js';
 
@@ -59,6 +60,8 @@ export interface ControllerOptions {
   /** 节点订阅证书：ACME 请求实现与目录地址 (测试注入模拟 CA) */
   acmeFetch?: AcmeFetch;
   acmeDirectory?: string;
+  /** 终端进程实现 (测试注入假进程)，默认系统 ssh */
+  terminalSpawner?: TerminalSpawner;
 }
 
 /** 协议需要在云安全组放行的端口 */
@@ -96,6 +99,7 @@ export class NavigatorDesktopController {
   readonly billing: BillingAndHealthManager;
   readonly tray: SystemTrayManager;
   readonly remoteSub: RemoteSubscriptionManager;
+  readonly terminals: TerminalSessionManager;
   readonly metrics: NodeMetricsCollector;
   private readonly rendererDir: string;
   private readonly probe: TcpProber;
@@ -136,6 +140,7 @@ export class NavigatorDesktopController {
       directoryUrl: opts.acmeDirectory,
       notify: (msg) => this.tray.pushNotification(msg),
     });
+    this.terminals = new TerminalSessionManager({ spawner: opts.terminalSpawner });
     this.metrics = new NodeMetricsCollector({
       listNodes: () => this.vault.listRawNodeRecords(),
       cloudMetrics: async (node) => {
@@ -172,6 +177,7 @@ export class NavigatorDesktopController {
   close(): void {
     this.billing.stopWatchdog();
     this.remoteSub.stop();
+    this.terminals.closeAll();
     this.metrics.stop();
     this.clash.close();
     this.engine.close();
@@ -625,6 +631,7 @@ export class NavigatorDesktopController {
     const rec = this.vault.getNodeRecord(nodeId);
     if (!rec) throw new Error(`Node ${nodeId} not found`);
 
+    this.terminals.closeForNode(nodeId);
     let cascaded = true;
     let cloudError: string | undefined;
     if (rec.mode === 'spot' && rec.cloud_instance_id) {
@@ -668,6 +675,40 @@ export class NavigatorDesktopController {
       }
     }
     return result;
+  }
+
+  /** 为运行中的节点打开一个交互式终端 (SSH)；私钥只在建立连接的瞬间解密 */
+  openTerminal(nodeId: string, cols: unknown, rows: unknown): { session_id: string; token: string; node_name: string } {
+    const rec = this.vault.getNodeRecord(nodeId);
+    if (!rec) throw new Error('节点不存在');
+    if (rec.status !== 'running' || !rec.public_ip) throw new Error('节点尚未就绪，无法打开终端');
+    const sealed = this.vault.getSealedNodeSshKey(nodeId);
+    if (!sealed) throw new Error('节点缺少 SSH 密钥，无法打开终端');
+    const { id, token } = this.provisioner.withSshKey(sealed, nodeId, (key) =>
+      this.terminals.open({ host: rec.public_ip, port: rec.ssh_port, user: rec.ssh_user, privateKey: key }, { nodeId, nodeName: rec.name }, clampSize(cols, rows))
+    );
+    return { session_id: id, token, node_name: rec.name };
+  }
+
+  /**
+   * 终端等同于远程命令执行，必须额外防护：只接受本机回环连接、Host / Origin 必须是本机同源
+   * (防 DNS 重绑定与跨站请求)，并且读写都要带会话令牌。
+   */
+  private assertTerminalRequestAllowed(req: http.IncomingMessage): void {
+    const remote = req.socket.remoteAddress ?? '';
+    if (!(remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1')) throw new Error('终端只允许本机访问');
+    const host = String(req.headers.host ?? '');
+    if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)) throw new Error('终端只允许通过本机地址访问');
+    const origin = String(req.headers.origin ?? '');
+    if (origin) {
+      let originHost = '';
+      try {
+        originHost = new URL(origin).host;
+      } catch {
+        /* 非法 Origin */
+      }
+      if (originHost !== host) throw new Error('终端拒绝跨站请求');
+    }
   }
 
   private resolveCredentialId(credentialId: string, provider: string): string {
@@ -873,6 +914,43 @@ export class NavigatorDesktopController {
           const force = parsedUrl.searchParams.get('force') === '1';
           const audit = await this.scuttleSingleNode(nodeId, force ? '用户强制从本地移除节点' : '用户手动销毁节点', { force });
           sendJSON(res, 200, { scuttled: true, node_id: nodeId, key_shredded: true, cloud_cascaded: audit.cloud_cascaded, cloud_error: audit.cloud_error });
+          return;
+        }
+
+        if (pathname.startsWith('/api/v1/terminal/')) {
+          this.assertTerminalRequestAllowed(req);
+          const token = String(req.headers['x-terminal-token'] ?? '');
+          if (pathname === '/api/v1/terminal/sessions' && req.method === 'POST') {
+            const body = await readJsonBody<{ node_id?: string; cols?: number; rows?: number }>(req);
+            sendJSON(res, 201, this.openTerminal(String(body.node_id ?? ''), body.cols, body.rows));
+            return;
+          }
+          const m = /^\/api\/v1\/terminal\/sessions\/([0-9a-f]{16})\/(stream|input)$/.exec(pathname);
+          if (m && m[2] === 'stream' && req.method === 'GET') {
+            res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+            const unsubscribe = this.terminals.subscribe(m[1], token, (ev) => {
+              if (ev.type === 'data') res.write(`data: ${ev.data.toString('base64')}\n\n`);
+              else {
+                res.write(`event: exit\ndata: ${ev.code}\n\n`);
+                res.end();
+              }
+            });
+            res.on('close', unsubscribe);
+            return;
+          }
+          if (m && m[2] === 'input' && req.method === 'POST') {
+            const body = await readJsonBody<{ data?: string }>(req);
+            this.terminals.input(m[1], token, Buffer.from(String(body.data ?? ''), 'utf8'));
+            sendJSON(res, 200, { ok: true });
+            return;
+          }
+          const d = /^\/api\/v1\/terminal\/sessions\/([0-9a-f]{16})$/.exec(pathname);
+          if (d && req.method === 'DELETE') {
+            this.terminals.close(d[1], token);
+            sendJSON(res, 200, { closed: true });
+            return;
+          }
+          sendJSON(res, 404, { error: 'Not Found' });
           return;
         }
 

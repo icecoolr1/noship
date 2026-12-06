@@ -28,6 +28,8 @@ import type {
 import { ipToBytes } from '../main/acme/client.js';
 import { FAKE_ACME_DIRECTORY, makeFakeAcme } from './fakeAcme.js';
 import { makeFakeCloud } from './fakeCloud.js';
+import { TerminalEmulator, keyToSequence } from '../renderer/terminal.js';
+import { buildTerminalSshArgs, type TerminalProcess, type TerminalSpawner } from '../main/terminal/sessions.js';
 import { parseSshMetrics } from '../main/metrics/collector.js';
 
 const STATIC_IP = '203.0.113.50';
@@ -58,7 +60,12 @@ const fakeProbe = async (host: string): Promise<number | null> =>
   host.startsWith('198.51.100.') || host === STATIC_IP ? 12 : null;
 
 async function startController(
-  opts: { fetch?: ReturnType<typeof makeFakeCloud>['fetch']; ssh?: SshRunner; acmeFetch?: ReturnType<typeof makeFakeAcme>['fetch'] } = {}
+  opts: {
+    fetch?: ReturnType<typeof makeFakeCloud>['fetch'];
+    ssh?: SshRunner;
+    acmeFetch?: ReturnType<typeof makeFakeAcme>['fetch'];
+    terminalSpawner?: TerminalSpawner;
+  } = {}
 ) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-test-'));
   const engine = new ChamberEngine(tmpDir);
@@ -70,6 +77,7 @@ async function startController(
     startWatchdog: false,
     acmeFetch: opts.acmeFetch,
     acmeDirectory: opts.acmeFetch ? FAKE_ACME_DIRECTORY : undefined,
+    terminalSpawner: opts.terminalSpawner,
   });
   const server = http.createServer(controller.createRequestHandler());
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -994,6 +1002,251 @@ test('节点自托管远程订阅：放行端口 → SSH 安装 → ACME IP 证�
     t.close();
     fs.rmSync(t.tmpDir, { recursive: true, force: true });
   }
+});
+
+test('终端模拟器：换行 / 光标定位 / 清行 / SGR 颜色 / 滚动 / 备用屏幕 / 宽字符', () => {
+  const t = new TerminalEmulator(20, 4);
+  t.write('hello\r\nworld');
+  assert.deepEqual(t.text().slice(0, 2), ['hello', 'world']);
+  t.write('\r\x1b[2KX');
+  assert.equal(t.text()[1], 'X', 'ESC[2K 清行后重写');
+  t.write('\x1b[1;3HAB');
+  assert.equal(t.text()[0], 'heABo', 'ESC[row;colH 定位后覆盖');
+  t.write('\x1b[1;31mred\x1b[0m plain');
+  const html = t.renderHtml();
+  assert.match(html, /class="t-bold t-fg-p1"|class="t-fg-p1 t-bold"/);
+  assert.ok(!html.includes('#'), '前 16 色走主题变量，不写死颜色');
+  t.write('\x1b[38;2;10;20;30mrgb\x1b[0m');
+  assert.match(t.renderHtml(), /color:#0a141e/);
+
+  // 反色：没有指定前景 / 背景色时互换默认色，走主题变量而不是内联颜色
+  const inv = new TerminalEmulator(20, 2);
+  inv.write('\x1b[7mX\x1b[0m');
+  assert.match(inv.renderHtml(), /t-fg-default-bg/);
+  assert.match(inv.renderHtml(), /t-bg-default-fg/);
+  assert.ok(!/style="color:default/.test(inv.renderHtml()));
+
+  // 超出屏幕行数：顶部行进入回滚历史
+  const s = new TerminalEmulator(10, 2);
+  s.write('a\r\nb\r\nc');
+  assert.deepEqual(s.text(), ['b', 'c']);
+  assert.ok(s.renderHtml().includes('>a<') || s.renderHtml().startsWith('<div>a</div>'));
+
+  // 备用屏幕：进入后不污染主屏幕，退出后恢复
+  const a = new TerminalEmulator(10, 3);
+  a.write('main');
+  a.write('\x1b[?1049h\x1b[2Jvim');
+  assert.equal(a.text()[0], 'vim');
+  a.write('\x1b[?1049l');
+  assert.equal(a.text()[0], 'main');
+
+  // 自动换行与中文宽字符
+  const w = new TerminalEmulator(6, 3);
+  w.write('abcdefgh');
+  assert.deepEqual(w.text().slice(0, 2), ['abcdef', 'gh']);
+  const c = new TerminalEmulator(6, 2);
+  c.write('你好a');
+  assert.equal(c.cursor().x, 5, '每个宽字符占 2 列');
+  // OSC 标题序列与未知序列被吞掉
+  const o = new TerminalEmulator(20, 2);
+  o.write('\x1b]0;title\x07ok\x1b[?2004h');
+  assert.equal(o.text()[0], 'ok');
+});
+
+test('终端键盘映射：方向键 / 控制键 / 组合键', () => {
+  const k = (key: string, extra: Partial<{ ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) =>
+    keyToSequence({ key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, ...extra });
+  assert.equal(k('Enter'), '\r');
+  assert.equal(k('ArrowUp'), '\x1b[A');
+  assert.equal(k('c', { ctrlKey: true }), '\x03');
+  assert.equal(k('d', { ctrlKey: true }), '\x04');
+  assert.equal(k('a'), 'a');
+  assert.equal(k('x', { altKey: true }), '\x1bx');
+  assert.equal(k('c', { metaKey: true }), null, 'Cmd 组合键留给系统 (复制 / 粘贴)');
+  assert.equal(k('Shift'), null);
+});
+
+test('终端 SSH 参数：强制 -tt、窗口大小用 stty、地址与用户名白名单', () => {
+  const args = buildTerminalSshArgs('/tmp/k', '/tmp/kh', { host: '198.51.100.7', port: 22, user: 'root' }, { cols: 120, rows: 30 });
+  assert.equal(args[0], '-tt');
+  assert.ok(args.includes('BatchMode=yes'));
+  assert.ok(args.includes('root@198.51.100.7'));
+  assert.match(args[args.length - 1], /^stty cols 120 rows 30 /);
+  assert.match(buildTerminalSshArgs('/k', '/kh', { host: 'h', port: 22, user: 'u' }, { cols: 9999, rows: 1 }).at(-1)!, /cols 300 rows 5 /, '窗口大小被限制在合理范围');
+  for (const host of ['-oProxyCommand=evil', 'a b', 'x;y', '']) {
+    assert.throws(() => buildTerminalSshArgs('/k', '/kh', { host, port: 22, user: 'root' }, { cols: 80, rows: 24 }), /地址不合法/);
+  }
+  assert.throws(() => buildTerminalSshArgs('/k', '/kh', { host: 'h', port: 22, user: '-oFoo=1' }, { cols: 80, rows: 24 }), /用户名不合法/);
+  assert.throws(() => buildTerminalSshArgs('/k', '/kh', { host: 'h', port: 0, user: 'root' }, { cols: 80, rows: 24 }), /端口不合法/);
+});
+
+test('节点终端会话：打开 → 输入输出 → 令牌 / 来源校验 → 关闭 → 节点销毁时断开', async () => {
+  const opened: Array<{ host: string; port: number; user: string; keyHead: string; cols: number; rows: number }> = [];
+  const procs: Array<TerminalProcess & { emit(s: string): void; exit(code: number): void; written: string[] }> = [];
+  const spawner: TerminalSpawner = (target, size) => {
+    opened.push({ host: target.host, port: target.port, user: target.user, keyHead: target.privateKey.toString('utf8').split('\n')[0], cols: size.cols, rows: size.rows });
+    const dataCbs: Array<(c: Buffer) => void> = [];
+    const exitCbs: Array<(c: number) => void> = [];
+    const written: string[] = [];
+    let dead = false;
+    const p = {
+      written,
+      write: (d: Buffer) => {
+        written.push(d.toString('utf8'));
+        dataCbs.forEach((cb) => cb(Buffer.from(`echo:${d.toString('utf8')}`)));
+      },
+      onData: (cb: (c: Buffer) => void) => void dataCbs.push(cb),
+      onExit: (cb: (c: number) => void) => void exitCbs.push(cb),
+      kill: () => {
+        if (!dead) {
+          dead = true;
+          exitCbs.forEach((cb) => cb(129));
+        }
+      },
+      emit: (s: string) => dataCbs.forEach((cb) => cb(Buffer.from(s))),
+      exit: (code: number) => exitCbs.forEach((cb) => cb(code)),
+    };
+    procs.push(p);
+    return p;
+  };
+  const t = await startController({ terminalSpawner: spawner });
+  try {
+    const nodeRes = await t.call<NodePublicView>('/nodes/static', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Term-Static',
+        provider: 'tencent',
+        ip: STATIC_IP,
+        ssh_private_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nuserProvidedKeyMaterial\n-----END OPENSSH PRIVATE KEY-----',
+        protocol: 'vless-reality',
+      }),
+    });
+    const node = nodeRes.data;
+    const base = (t.raw('/status') as Promise<Response>).then((r) => r.url.replace(/\/status$/, ''));
+    const url = await base;
+
+    // 打开会话：用节点的 OpenSSH 密钥、节点 IP 与用户，大小被限制
+    const open = await t.call<{ session_id: string; token: string; node_name: string }>('/terminal/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ node_id: node.id, cols: 100, rows: 28 }),
+    });
+    assert.equal(open.status, 201);
+    assert.equal(open.data.node_name, 'Term-Static');
+    assert.deepEqual(opened[0], { host: STATIC_IP, port: 22, user: 'root', keyHead: '-----BEGIN OPENSSH PRIVATE KEY-----', cols: 100, rows: 28 });
+    const { session_id: sid, token } = open.data;
+    assert.ok(token.length >= 40);
+    // 响应里不得出现私钥
+    assert.ok(!JSON.stringify(open.data).includes('PRIVATE KEY'));
+
+    // 订阅输出 (SSE)，先写入再回放
+    procs[0].emit('welcome\r\n');
+    const stream = await fetch(`${url}/terminal/sessions/${sid}/stream`, { headers: { 'X-Terminal-Token': token } });
+    assert.equal(stream.status, 200);
+    assert.match(stream.headers.get('content-type') ?? '', /text\/event-stream/);
+    const reader = stream.body!.getReader();
+    let raw = '';
+    let seen = '';
+    const dec = new TextDecoder();
+    const readUntil = async (needle: string): Promise<void> => {
+      for (let i = 0; i < 20 && !seen.includes(needle); i++) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        raw += dec.decode(value, { stream: true });
+        let idx: number;
+        while ((idx = raw.indexOf('\n\n')) >= 0) {
+          const frame = raw.slice(0, idx);
+          raw = raw.slice(idx + 2);
+          seen += frame.startsWith('event: exit') ? 'event: exit' : Buffer.from(frame.slice(6), 'base64').toString('utf8');
+        }
+      }
+      assert.ok(seen.includes(needle), `期望收到 ${needle}，实际 ${JSON.stringify(seen)}`);
+    };
+    await readUntil('welcome');
+
+    // 输入 → 远端收到并回显
+    const input = await fetch(`${url}/terminal/sessions/${sid}/input`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Terminal-Token': token },
+      body: JSON.stringify({ data: 'ls\r' }),
+    });
+    assert.equal(input.status, 200);
+    assert.deepEqual(procs[0].written, ['ls\r']);
+    await readUntil('echo:ls');
+
+    // 安全：没有令牌 / 错误令牌 / 跨站 Origin 都被拒绝，且不会写入远端
+    for (const headers of [{}, { 'X-Terminal-Token': 'wrong' }, { 'X-Terminal-Token': token, Origin: 'https://evil.example' }]) {
+      const r = await fetch(`${url}/terminal/sessions/${sid}/input`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ data: 'rm -rf /\r' }) });
+      assert.equal(r.status, 400, JSON.stringify(headers));
+    }
+    const crossOpen = await fetch(`${url}/terminal/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: 'https://evil.example' },
+      body: JSON.stringify({ node_id: node.id }),
+    });
+    assert.equal(crossOpen.status, 400);
+    assert.equal(opened.length, 1, '跨站请求不能打开终端');
+    // 伪造 Host (DNS 重绑定) 被拒绝
+    const rebinding = await new Promise<number>((resolve, reject) => {
+      const u = new URL(`${url}/terminal/sessions`);
+      const rq = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { Host: 'evil.example', 'Content-Type': 'application/json' } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      rq.on('error', reject);
+      rq.end(JSON.stringify({ node_id: node.id }));
+    });
+    assert.equal(rebinding, 400);
+    assert.deepEqual(procs[0].written, ['ls\r']);
+
+    // 不存在的节点 / 非运行节点
+    const bad = await t.call<{ error: string }>('/terminal/sessions', { method: 'POST', body: JSON.stringify({ node_id: 'nope' }) });
+    assert.equal(bad.status, 400);
+
+    // 关闭会话：进程被终止，流收到 exit
+    const del = await fetch(`${url}/terminal/sessions/${sid}`, { method: 'DELETE', headers: { 'X-Terminal-Token': token } });
+    assert.equal(del.status, 200);
+    await readUntil('event: exit');
+
+    // 再开一个会话，销毁节点时会话被断开
+    const open2 = await t.call<{ session_id: string; token: string }>('/terminal/sessions', { method: 'POST', body: JSON.stringify({ node_id: node.id }) });
+    assert.equal(open2.status, 201);
+    let killed = false;
+    const origKill = procs[1].kill;
+    procs[1].kill = () => {
+      killed = true;
+      origKill();
+    };
+    await t.call(`/nodes/${node.id}/scuttle`, { method: 'POST' });
+    assert.ok(killed, '节点销毁后终端会话被断开');
+  } finally {
+    t.close();
+    fs.rmSync(t.tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('终端会话上限与空闲超时', async () => {
+  const { TerminalSessionManager } = await import('../main/terminal/sessions.js');
+  const kills: number[] = [];
+  const spawner: TerminalSpawner = () => {
+    const exitCbs: Array<(c: number) => void> = [];
+    return {
+      write: () => undefined,
+      onData: () => undefined,
+      onExit: (cb) => void exitCbs.push(cb),
+      kill: () => {
+        kills.push(1);
+        exitCbs.forEach((cb) => cb(129));
+      },
+    };
+  };
+  const m = new TerminalSessionManager({ spawner, maxSessions: 2, idleMs: 50 });
+  const target = { host: '198.51.100.9', port: 22, user: 'root', privateKey: Buffer.from('k') };
+  m.open(target, { nodeId: 'a', nodeName: 'A' }, { cols: 80, rows: 24 });
+  m.open(target, { nodeId: 'b', nodeName: 'B' }, { cols: 80, rows: 24 });
+  assert.throws(() => m.open(target, { nodeId: 'c', nodeName: 'C' }, { cols: 80, rows: 24 }), /上限/);
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(kills.length, 2, '空闲超时后两个会话都被断开');
+  m.closeAll();
 });
 
 test('SSH 采集输出解析：CPU 取两次采样差值、内存用 MemAvailable、磁盘取根分区；缺项记为 null', () => {
