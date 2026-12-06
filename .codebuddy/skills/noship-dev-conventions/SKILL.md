@@ -33,8 +33,20 @@ description: This skill should be used whenever working on the No-Ship repositor
 - 提交内容中不得出现：AK/SK、token（如 `ghp_…`）、私钥、节点公网 IP、本机绝对路径（如 `/Users/<用户名>/…`）、`.noship-chamber/` 或其中文件。用 `git diff --cached` 复核。
 - 作者信息使用本仓库的本地 git 配置（`icecoolr1 <qq987286912@163.com>`），不要使用公司或其他邮箱。
 - 不要改写已推送的历史（不 force push），除非用户明确要求。
+- fix / feat 的提交必须在功能分支上，见第 2 节；提交前用 `git branch --show-current` 确认当前不在 `main`。
 
-## 2. fix / feat 必须先有 GitHub issue
+## 2. 分支与合入：fix / feat 禁止直接进 main
+
+`fix` / `feat`（包括带感叹号或 `BREAKING CHANGE` 的）**必须在新分支上开发，由人类合入 `main`**。AI 不得直接向 `main` 提交或推送这类改动，也不得自行合并 pull request。
+
+- 分支从最新的 `main` 切出，命名为 `fix/<issue编号>-<简述>` 或 `feat/<issue编号>-<简述>`，简述用小写英文和连字符，例如 `fix/1-cred-cli-hint`。
+- 一个分支只对应一个 issue；改动涉及多个 issue 时拆成多个分支。
+- 开发完成后只推送该分支（`git push -u origin <分支名>`），并创建 pull request：标题与提交描述对应，正文写明 `Closes #<编号>`、改动说明与验证方式。创建 PR 同样需要 token。
+- 合入由用户（人类）在 GitHub 上完成。AI 在 PR 创建后停止，告知用户 PR 链接并等待；用户确认已合入后，才继续第 4 节的发版步骤。
+- 禁止对 `main` 使用 force push，也不要绕过 PR 直接 `git push origin main` 来合入 fix / feat。
+- 其他类型（`docs`、`chore`、`refactor`、`test` 等）不受此限制，仅当用户明确要求时才可直接提交到 `main`；拿不准时同样走分支加 PR。
+
+## 3. fix / feat 必须先有 GitHub issue
 
 只要提交类型是 `fix` 或 `feat`（包括带感叹号标记破坏性变更的），**先**在 https://github.com/icecoolr1/noship/issues 创建 issue，再提交代码。
 
@@ -51,9 +63,9 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
   https://api.github.com/repos/icecoolr1/noship/issues -d @/tmp/issue.json
 ```
 
-## 3. fix / feat 必须同步发版：tag + release
+## 4. fix / feat 必须同步发版：tag + release
 
-`fix` / `feat`（以及任何 `BREAKING CHANGE`）合入后，必须同步打 tag 并发布 GitHub release。`docs`、`chore`、`ci`、`style`、`refactor`、`perf`、`test`、`build` 默认不发版，除非用户要求。
+`fix` / `feat`（以及任何 `BREAKING CHANGE`）**由人类合入 `main` 后**，必须同步打 tag 并发布 GitHub release。`docs`、`chore`、`ci`、`style`、`refactor`、`perf`、`test`、`build` 默认不发版，除非用户要求。
 
 ### 版本号与 tag 命名
 
@@ -71,26 +83,31 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 
 ### 发版步骤
 
+版本号与 CHANGELOG 的改动放在同一个功能分支里随 PR 一起合入，不单独直推 `main`。
+
+在功能分支上（合入前）：
 1. 在 `package.json` 修改 `version`；同步修改 `src/main/server.ts` 中状态接口的版本字符串（形如 `0.0.1-ixian`）。
 2. 更新 `CHANGELOG.md` 与 `CHANGELOG.zh-CN.md`：把 `[Unreleased]` 内容归入新版本小节（Added / Changed / Fixed / Removed，写明对应 issue 编号），更新底部对比链接。
 3. 运行 `npm test`，全部通过。
-4. 提交发版提交：`chore(release): v<版本>`。
-5. 创建带注释的 tag 并推送：
+4. 提交发版提交：`chore(release): v<版本>`，与功能提交一起推送分支并创建 PR，由人类合入。
+
+人类合入 `main` 之后：
+5. 切回 `main` 并拉取最新（`git checkout main && git pull`），确认 HEAD 就是合入后的提交，且 `package.json` 版本与要发布的版本一致。
+6. 创建带注释的 tag 并只推送 tag：
    ```bash
    git tag -a v<版本> -m "v<版本>"
-   git push origin main
    git push origin v<版本>
    ```
    本仓库已为 SSH 配置专用密钥（`core.sshCommand`），无需额外参数。
-6. 构建发布包：`npm run pack:mac`，产物在 `dist/release/No-Ship-<版本>-macos-arm64.zip`。构建后用 `npm run build` 恢复开发构建。校验包内不含本机路径与金库文件，并计算 `shasum -a 256`。
-7. 通过 GitHub API 创建 release（`tag_name` 为 `v<版本>`，正文取自 CHANGELOG 对应小节，附 SHA-256 与免责声明，未稳定时 `prerelease: true`），再上传 zip 资源。
-8. 验证：release 页面可访问、资源状态为 `uploaded`、对应 issue 已关闭或已评论发布版本。
+7. 构建发布包：`npm run pack:mac`，产物在 `dist/release/No-Ship-<版本>-macos-arm64.zip`。构建后用 `npm run build` 恢复开发构建。校验包内不含本机路径与金库文件，并计算 `shasum -a 256`。
+8. 通过 GitHub API 创建 release（`tag_name` 为 `v<版本>`，正文取自 CHANGELOG 对应小节，附 SHA-256 与免责声明，未稳定时 `prerelease: true`），再上传 zip 资源。
+9. 验证：release 页面可访问、资源状态为 `uploaded`、对应 issue 已关闭或已评论发布版本。
 
 只发布 macOS 版本；Windows / Linux 未经验证，不发布。
 
-## 4. 对外操作与安全
+## 5. 对外操作与安全
 
-- 推送、创建 tag、创建 release、创建 issue 都是对外写操作。本规范已授权 `fix` / `feat` 触发上述流程，但缺少 token 或认证失败时必须向用户索取，不得绕过或猜测。
+- 推送分支、创建 PR、创建 tag、创建 release、创建 issue 都是对外写操作。本规范已授权 `fix` / `feat` 触发上述流程（合入 `main` 除外，必须由人类完成），但缺少 token 或认证失败时必须向用户索取，不得绕过或猜测。
 - 不得把 token、AK/SK、私钥写入文件、提交信息、issue、release 说明或日志。
 - 拉起或销毁云节点会真实扣费，任何测试之外的真实云操作都需用户确认。
 - README 与 CHANGELOG 中保留「仅用作交流学习，请勿用于商业行为或违反各国法律」的免责声明，不得删除。
