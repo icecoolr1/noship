@@ -157,7 +157,7 @@ Notes:
 
 - The simplest setup is a **sub-account** granted the provider's ECS/CVM and VPC management permissions, plus billing read-only. The balance action is optional: without it the balance shows "—" but everything else works.
 - If you need a stricter policy, grant exactly the actions above. Missing a read action breaks region / type / price lists; missing a write action breaks launch or release.
-- The monitoring action is optional: without it the Monitoring page shows the provider's permission error for spot nodes and everything else keeps working. Memory and disk usually also need the provider's monitoring agent on the instance; otherwise they show "no data".
+- The monitoring action is optional: without it the Monitoring page shows the provider's permission error for spot nodes and everything else keeps working. Memory and disk usually need the provider's monitoring agent on the instance; when the cloud returns none, No-Ship fills them in over SSH from the node itself (shown as "cloud + SSH"), and only shows "no data" if SSH fails too.
 - Static nodes need no cloud credentials at all; their metrics are collected over SSH (read-only `/proc` and `df`).
 - A permission error returned by the provider is shown as-is in the UI and CLI.
 

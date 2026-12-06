@@ -64,6 +64,8 @@ interface Entry {
   history: MetricSample[];
   error?: string;
   checkedAt?: string;
+  /** 云监控缺内存 / 磁盘，已用 SSH 补采 */
+  sshFilled?: boolean;
 }
 
 /**
@@ -116,11 +118,26 @@ export class NodeMetricsCollector {
     this.entries.set(node.id, entry);
     entry.checkedAt = new Date().toISOString();
     try {
-      const m = node.mode === 'spot' ? await this.deps.cloudMetrics(node) : await this.deps.sshMetrics(node);
+      let m = node.mode === 'spot' ? await this.deps.cloudMetrics(node) : await this.deps.sshMetrics(node);
+      let sshNote = '';
+      entry.sshFilled = false;
+      // 竞价节点没装云监控 agent 时内存 / 磁盘取不到：节点本身可 SSH，补采真实数据 (CPU 仍以云监控为准)
+      if (node.mode === 'spot' && (m.mem_pct === null || m.disk_pct === null) && node.public_ip) {
+        try {
+          const s = await this.deps.sshMetrics(node);
+          const mem = m.mem_pct ?? s.mem_pct;
+          const disk = m.disk_pct ?? s.disk_pct;
+          const cpu = m.cpu_pct ?? s.cpu_pct;
+          if (mem !== m.mem_pct || disk !== m.disk_pct || cpu !== m.cpu_pct) entry.sshFilled = true;
+          m = { ...m, cpu_pct: cpu, mem_pct: mem, disk_pct: disk, note: undefined };
+        } catch (err) {
+          sshNote = `云监控缺少内存 / 磁盘数据，SSH 补采也失败: ${(err as Error).message.slice(0, 160)}`;
+        }
+      }
       entry.history.push({ at: entry.checkedAt, cpu_pct: m.cpu_pct, mem_pct: m.mem_pct, disk_pct: m.disk_pct });
       if (entry.history.length > HISTORY_LIMIT) entry.history.splice(0, entry.history.length - HISTORY_LIMIT);
       const missing = [m.cpu_pct, m.mem_pct, m.disk_pct].every((v) => v === null);
-      entry.error = m.note ?? (missing ? '云监控暂无数据' : undefined);
+      entry.error = sshNote || m.note || (missing ? '云监控暂无数据' : undefined);
     } catch (err) {
       entry.error = (err as Error).message.slice(0, 300);
     }
@@ -136,7 +153,7 @@ export class NodeMetricsCollector {
         mode: n.mode,
         provider: n.provider,
         region: n.region,
-        source: n.mode === 'spot' ? 'cloud' : 'ssh',
+        source: n.mode !== 'spot' ? 'ssh' : e?.sshFilled ? 'cloud+ssh' : 'cloud',
         latest: history.length ? history[history.length - 1] : null,
         history: [...history],
         error: e?.error,

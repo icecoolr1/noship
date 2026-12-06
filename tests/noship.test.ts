@@ -987,3 +987,29 @@ test('节点监控页：竞价节点走云监控 API，常态节点走 SSH 采�
     fs.rmSync(t.tmpDir, { recursive: true, force: true });
   }
 });
+
+test('节点监控页：竞价节点云监控缺内存 / 磁盘时用 SSH 补采，CPU 仍取云监控', async () => {
+  const cloud = makeFakeCloud({ metricGaps: ['memory_usedutilization', 'diskusage_utilization'] });
+  const ssh = makeFakeSsh();
+  const t = await startController({ fetch: cloud.fetch, ssh: ssh.runner });
+  try {
+    const cred = await t.call<CredentialView>('/credentials', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: 'LTAIMon000003', secret_key: 'AliMonSecret0003' }),
+    });
+    const spot = await t.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+      method: 'POST',
+      body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', count: 1, protocol: 'vless-reality', ttl_seconds: 3600, max_budget_cny: 10, name_prefix: 'Fill' }),
+    });
+    cloud.bootAll();
+    t.controller.billing.markForSync(spot.data.nodes[0].id);
+    await t.controller.billing.tick();
+    const n = (await t.call<MetricsSnapshot>('/metrics/refresh', { method: 'POST' })).data.nodes[0];
+    assert.equal(n.source, 'cloud+ssh');
+    assert.deepEqual([n.latest?.cpu_pct, n.latest?.mem_pct, n.latest?.disk_pct], [12.5, 75, 30]);
+    assert.equal(n.error, undefined);
+  } finally {
+    t.close();
+    fs.rmSync(t.tmpDir, { recursive: true, force: true });
+  }
+});

@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A "Monitoring" page and `noship metrics [--refresh]` show CPU, memory and disk usage per node with a short history (latest 60 samples, one per minute). Spot nodes read the cloud provider's monitoring API (Alibaba Cloud CloudMonitor `DescribeMetricLast`, Tencent Cloud Monitor `GetMonitorData`, Volcengine VolcObserve `GetMetricData`); static nodes have no cloud credential, so metrics are collected over SSH. Missing data is shown as "no data". New HTTP endpoints: `GET /api/v1/metrics` and `POST /api/v1/metrics/refresh`. The monitoring read action is optional; see "Required API permissions" in the README. The Tencent Cloud and Volcengine monitoring calls are covered by the simulator only ([#6](https://github.com/icecoolr1/noship/issues/6)).
+- A "Monitoring" page and `noship metrics [--refresh]` show CPU, memory and disk usage per node with a short history (latest 60 samples, one per minute). Spot nodes read the cloud provider's monitoring API (Alibaba Cloud CloudMonitor `DescribeMetricLast`, Tencent Cloud Monitor `GetMonitorData`, Volcengine VolcObserve `GetMetricData`); static nodes have no cloud credential, so metrics are collected over SSH. Missing data is shown as "no data"; when a spot node's cloud monitoring has no memory or disk data (no agent installed), they are filled in over SSH from the node itself. New HTTP endpoints: `GET /api/v1/metrics` and `POST /api/v1/metrics/refresh`. The monitoring read action is optional; see "Required API permissions" in the README. The Tencent Cloud and Volcengine monitoring calls are covered by the simulator only ([#6](https://github.com/icecoolr1/noship/issues/6)).
 
 ## [0.1.0] - 2026-12-06
 

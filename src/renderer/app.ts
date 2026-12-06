@@ -1191,7 +1191,7 @@ function renderMonitorCard(n: NodeMetricsView): string {
         <span class="prov-badge ${n.provider}">${PROVIDER_SHORT[n.provider].slice(0, 1)}</span>
         <div class="task-main">
           <div class="task-title"><strong>${esc(n.name)}</strong><span class="chip ${n.mode}">${n.mode === 'spot' ? 'Spot' : 'Static'}</span></div>
-          <div class="task-meta">${esc(PROVIDER_SHORT[n.provider])} · ${esc(n.region)} · ${n.source === 'cloud' ? '云监控 API' : 'SSH 采集'}${n.checked_at ? ` · ${relTime(n.checked_at)}` : ''}</div>
+          <div class="task-meta">${esc(PROVIDER_SHORT[n.provider])} · ${esc(n.region)} · ${{ cloud: '云监控 API', 'cloud+ssh': '云监控 API + SSH 补采', ssh: 'SSH 采集' }[n.source]}${n.checked_at ? ` · ${relTime(n.checked_at)}` : ''}</div>
         </div>
       </div>
       <div class="mon-meters">
@@ -1209,7 +1209,7 @@ function renderMonitor(): string {
   return `
     <section class="panel">
       <div class="panel-head">
-        <div><h2>节点监控</h2><p>每 ${interval} 秒采集一次，保留最近 60 次。竞价节点读取云厂商监控（内存和磁盘通常需要实例装有云监控 agent，没有数据时显示「无数据」）；常态节点没有云凭证，通过 SSH 读取 /proc 与 df。</p></div>
+        <div><h2>节点监控</h2><p>每 ${interval} 秒采集一次，保留最近 60 次。竞价节点读取云厂商监控（内存和磁盘通常需要实例装有云监控 agent；云端没有时自动通过 SSH 补采，仍取不到才显示「无数据」）；常态节点没有云凭证，通过 SSH 读取 /proc 与 df。</p></div>
         <div class="mon-actions"><button class="btn" id="btn-refresh-metrics">${icon('refresh', 14)} 立即采集</button></div>
       </div>
       ${nodes.length ? '' : '<p class="muted">没有运行中的节点。</p>'}

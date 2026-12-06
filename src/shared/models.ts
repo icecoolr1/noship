@@ -303,8 +303,8 @@ export interface NodeMetricsView {
   mode: NodeMode;
   provider: CloudProviderType;
   region: string;
-  /** cloud = 云厂商监控 API (竞价节点)；ssh = 通过 SSH 定期采集 (常态节点) */
-  source: 'cloud' | 'ssh';
+  /** cloud = 云厂商监控 API (竞价节点)；cloud+ssh = 云监控缺内存 / 磁盘时用 SSH 补采；ssh = 通过 SSH 定期采集 (常态节点) */
+  source: 'cloud' | 'cloud+ssh' | 'ssh';
   latest: MetricSample | null;
   /** 最近若干次采集，按时间升序 */
   history: MetricSample[];
