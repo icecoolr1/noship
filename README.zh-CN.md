@@ -311,6 +311,15 @@ npm test        # 构建并运行测试（node:test）
 
 见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 
+## 致谢
+
+No-Ship 站在这些开源项目的肩膀上，感谢它们的作者和维护者。
+
+- **[sing-box](https://github.com/SagerNet/sing-box)**：通用代理平台，No-Ship 在每个节点上部署它来提供 VLESS Reality、Hysteria 2、TUIC v5 和 Shadowsocks-2022。
+- **[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)**：基于 Mihomo 的 Clash 客户端，No-Ship 生成的订阅和一键导入都以它为目标。
+
+No-Ship 不内置也不再分发它们：sing-box 在部署时由云节点自行下载，Clash Verge Rev 由你自己安装。各项目受其自身许可证约束，请遵守。
+
 ## 许可证
 
 [MIT](LICENSE)。使用同时受上文[免责声明](#免责声明)约束。欢迎共建，见[参与共建](#参与共建)。

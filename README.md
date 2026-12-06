@@ -311,6 +311,15 @@ Tests use simulated cloud APIs and a simulated ACME server; they never contact r
 
 See [CHANGELOG.md](CHANGELOG.md).
 
+## Acknowledgements
+
+No-Ship stands on the shoulders of these open-source projects. Thank you to their authors and maintainers.
+
+- **[sing-box](https://github.com/SagerNet/sing-box)** — the universal proxy platform that No-Ship deploys on each node to serve VLESS Reality, Hysteria 2, TUIC v5 and Shadowsocks-2022.
+- **[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)** — the Mihomo-based Clash client that No-Ship's generated subscriptions and one-click import target.
+
+No-Ship does not bundle or redistribute them: sing-box is downloaded on the cloud node at deployment time, and Clash Verge Rev is installed by you. Each project is governed by its own license; please follow it.
+
 ## License
 
 [MIT](LICENSE). Use is additionally subject to the [disclaimer](#disclaimer) above. Contributions are welcome — see [Contributing](#contributing).
