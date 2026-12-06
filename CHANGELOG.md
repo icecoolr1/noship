@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A "Terminal" page to log in to a running spot or static node from the client. It runs the system `ssh -tt` with the node's own key; the key is decrypted only while connecting. The terminal API (`/api/v1/terminal/*`) accepts loopback connections only, requires a matching `Host` / `Origin` and a random per-session token, allows at most 5 sessions, and closes a session after 15 idle minutes or when its node is destroyed. Colors use the theme variables (light and dark). Full-screen programs such as `vim` are only partly supported; this is not exposed through the CLI or the AI Skill ([#7](https://github.com/icecoolr1/noship/issues/7)).
+- Alibaba Cloud spot nodes now install the CloudMonitor agent silently in the background once they are ready, so memory and disk can come from CloudMonitor. It uses CloudMonitor `InstallMonitoringAgent`, never blocks or fails the node, and ignores errors. It needs the RAM permission `cms:InstallMonitoringAgent` and relies on Cloud Assistant; without them nothing changes ([#13](https://github.com/icecoolr1/noship/issues/13)).
 
 ## [0.3.0] - 2026-12-07
 

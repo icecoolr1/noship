@@ -29,6 +29,8 @@ export interface FakeInstance {
 export interface FakeCloudOptions {
   /** 鉴权失败的 AK */
   badAks?: string[];
+  /** 云监控插件安装无权限的 AK */
+  noAgentAks?: string[];
   /** 余额接口无权限的 AK (子账号) */
   noBillingAks?: string[];
   /** 云监控接口无权限的 AK */
@@ -219,6 +221,9 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
         inst.releaseAt = p.AutoReleaseTime;
         return json({ RequestId: 'r' });
       }
+      case 'InstallMonitoringAgent':
+        if (opts.noAgentAks?.includes(ak)) return err('NoPermission', 'You are not authorized to install the agent.');
+        return json({ Code: '200', Success: true, RequestId: 'r' });
       case 'DeleteInstances': {
         const id = p['InstanceId.1'];
         if (failTerminate.has(id)) return err('IncorrectInstanceStatus', 'The current status of the instance does not support this operation.');

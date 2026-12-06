@@ -154,6 +154,7 @@ Credentials are created by you in the cloud provider's console. **Before adding 
 | **Read only** (validate, regions, types, prices, stock, status, balance) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeVSwitches`, `DescribeSecurityGroups`, `QueryAccountBalance` (optional) | `DescribeRegions`, `DescribeZoneInstanceConfigInfos`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `DescribeInstancesActionTimer`, `DescribeAccountBalance` (optional) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `QueryBalanceAcct` (optional) |
 | **Monitoring** (optional; spot-node CPU / memory / disk) | `DescribeMetricLast` (CloudMonitor; the RAM permission is named `cms:QueryMetricLast`) | `GetMonitorData` (Monitor) | `GetMetricData` (VolcObserve) |
 | **Write** (launch, release and renew) | `RunInstances`, `DeleteInstances`, `CreateVpc`, `CreateVSwitch`, `CreateSecurityGroup`, `AuthorizeSecurityGroup`, `RevokeSecurityGroup`, `ModifyInstanceAutoReleaseTime` | `RunInstances`, `TerminateInstances`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `CreateSecurityGroupPolicies`, `DeleteSecurityGroupPolicies`, `DeleteInstancesActionTimer`, `ImportInstancesActionTimer` | `RunInstances`, `DeleteInstance`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` |
+| **Write, optional** (silent CloudMonitor agent install on spot nodes) | `InstallMonitoringAgent` (CloudMonitor; the RAM permission is named `cms:InstallMonitoringAgent`) | n/a | n/a |
 
 Notes:
 
@@ -162,6 +163,7 @@ Notes:
 - The monitoring action is optional: without it the Monitoring page shows the provider's permission error for spot nodes and everything else keeps working. Memory and disk usually need the provider's monitoring agent on the instance; when the cloud returns none, No-Ship fills them in over SSH from the node itself (shown as "cloud + SSH"), and only shows "no data" if SSH fails too.
 - Renewing a node (extending its lifetime) uses `ModifyInstanceAutoReleaseTime` on Alibaba Cloud and the `*InstancesActionTimer` actions on Tencent Cloud. Volcengine renewal makes no cloud API call.
 - Static nodes need no cloud credentials at all; their metrics are collected over SSH (read-only `/proc` and `df`).
+- Optional: once an Alibaba Cloud spot node is ready, No-Ship silently tries to install the CloudMonitor agent in the background (the **write** action `InstallMonitoringAgent`, RAM permission `cms:InstallMonitoringAgent`, needs Cloud Assistant). Without the permission nothing changes and the node is unaffected.
 - A permission error returned by the provider is shown as-is in the UI and CLI.
 
 ### Cloud provider restrictions

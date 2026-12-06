@@ -1369,3 +1369,42 @@ test('节点监控页：竞价节点云监控缺内存 / 磁盘时用 SSH 补采
     fs.rmSync(t.tmpDir, { recursive: true, force: true });
   }
 });
+
+test('阿里云：节点就绪时静默安装一次云监控插件，失败不影响节点', async () => {
+  const cloud = makeFakeCloud({ noAgentAks: ['LTAIAgentDeny01'] });
+  const t = await startController({ fetch: cloud.fetch });
+  try {
+    const mk = async (ak: string, sk: string) => {
+      const cred = await t.call<CredentialView>('/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: ak, secret_key: sk }),
+      });
+      const r = await t.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+        method: 'POST',
+        body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', count: 1, protocol: 'vless-reality', ttl_seconds: 3600, max_budget_cny: 10, name_prefix: 'Agent' }),
+      });
+      return r.data.nodes[0];
+    };
+    const ok = await mk('LTAIAgentOk0001', 'AliAgentSecret001');
+    const denied = await mk('LTAIAgentDeny01', 'AliAgentSecret002');
+    assert.equal(cloud.calls.filter((c) => c.action === 'InstallMonitoringAgent').length, 0, '节点就绪前不调用');
+
+    cloud.bootAll();
+    for (const n of [ok, denied]) t.controller.billing.markForSync(n.id);
+    await t.controller.billing.tick();
+    await new Promise((r) => setTimeout(r, 50));
+
+    const calls = cloud.calls.filter((c) => c.action === 'InstallMonitoringAgent');
+    assert.equal(calls.length, 2, '每个节点一次');
+    assert.ok(calls.some((c) => c.params['InstanceIds.1'] === ok.cloud_instance_id));
+    const list = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes;
+    assert.ok(list.every((n) => n.status === 'running'), '无权限也不影响节点');
+
+    await t.controller.billing.tick();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(cloud.calls.filter((c) => c.action === 'InstallMonitoringAgent').length, 2, '不会重复安装');
+  } finally {
+    t.close();
+    fs.rmSync(t.tmpDir, { recursive: true, force: true });
+  }
+});

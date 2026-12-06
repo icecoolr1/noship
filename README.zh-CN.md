@@ -154,6 +154,7 @@ open dist/mac/No-Ship.app     # macOS
 | **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeInstancesActionTimer`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
 | **监控**（可选；竞价节点的 CPU / 内存 / 磁盘） | `DescribeMetricLast`（云监控；RAM 权限点名为 `cms:QueryMetricLast`） | `GetMonitorData`（Monitor） | `GetMetricData`（VolcObserve） |
 | **写**（拉起、释放与续期） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup`、`ModifyInstanceAutoReleaseTime` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies`、`DeleteInstancesActionTimer`、`ImportInstancesActionTimer` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
+| **写，可选**（竞价节点静默安装云监控插件） | `InstallMonitoringAgent`（云监控；RAM 权限点名为 `cms:InstallMonitoringAgent`） | 不涉及 | 不涉及 |
 
 说明：
 
@@ -162,6 +163,7 @@ open dist/mac/No-Ship.app     # macOS
 - 监控动作可选：没有它时，监控页对竞价节点显示云厂商返回的权限错误，其他功能不受影响。内存和磁盘通常需要实例上装有云厂商的监控 agent；云端没有时，No-Ship 会通过 SSH 从节点本身补采（显示为「云监控 + SSH」），SSH 也失败才显示「无数据」。
 - 节点续期（延长存活时间）在阿里云调用 `ModifyInstanceAutoReleaseTime`，在腾讯云调用 `*InstancesActionTimer` 这几个动作；火山引擎的续期不调用云 API。
 - 常态节点完全不需要云凭证，指标通过 SSH 采集（只读 `/proc` 与 `df`）。
+- 可选：阿里云竞价节点就绪后，No-Ship 会在后台静默尝试安装云监控插件（**写**操作 `InstallMonitoringAgent`，RAM 权限 `cms:InstallMonitoringAgent`，需要云助手）。没有权限时行为不变，节点不受影响。
 - 云厂商返回的权限错误会原样显示在界面和 CLI 中。
 
 ### 云厂商的业务限制
