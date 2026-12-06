@@ -257,7 +257,6 @@ async function main(): Promise<void> {
       const ttl = Number(flags.ttl || 7200);
       const budget = Number(flags.budget || 5.0);
       const autoReplenish = flags['no-auto-replenish'] ? false : true;
-      const installAgent = flags['monitor-agent'] === true || flags['monitor-agent'] === 'true';
 
       const res = await apiCall<{ created_count: number; nodes: NodePublicView[]; errors: string[] }>('/nodes/spot', {
         method: 'POST',
@@ -270,7 +269,6 @@ async function main(): Promise<void> {
           ttl_seconds: ttl,
           max_budget_cny: budget,
           auto_replenish_on_reclaim: autoReplenish,
-          install_monitor_agent: installAgent,
           name_prefix: String(flags.name || `NoShip-${cred.provider.toUpperCase()}`),
         }),
       });

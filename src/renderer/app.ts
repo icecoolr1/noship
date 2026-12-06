@@ -63,7 +63,6 @@ interface AppState {
   ttl: number;
   budget: number;
   autoReplenish: boolean;
-  installMonitorAgent: boolean;
   /** 新建任务面板是否展开 */
   launchOpen: boolean;
   expandedNodeId: string;
@@ -131,7 +130,6 @@ const state: AppState = {
   ttl: 7200,
   budget: 5,
   autoReplenish: true,
-  installMonitorAgent: false,
   launchOpen: true,
   expandedNodeId: '',
   extendSeconds: 3600,
@@ -648,7 +646,6 @@ function renderTaskCard(n: NodePublicView): string {
             <div><dt>流量</dt><dd class="muted">— <small>暂无真实数据来源</small></dd></div>
             <div><dt>费率</dt><dd class="mono">${typeof n.spot_hourly_price_cny === 'number' ? `¥${n.spot_hourly_price_cny}/h` : '—'}${typeof n.traffic_price_per_gb_cny === 'number' ? ` · ¥${n.traffic_price_per_gb_cny}/GB` : ' · 流量按厂商计费'}</dd></div>
             <div><dt>安全</dt><dd>${n.password_auth_disabled ? '禁用密码登录' : '—'} · ${n.key_rotated ? '密钥已轮换' : '—'}</dd></div>
-            ${n.monitor_agent_note ? `<div class="span-all"><dt>监控插件</dt><dd class="${n.monitor_agent_note.includes('失败') ? 'warn-text' : ''}" title="${esc(n.monitor_agent_note)}">${esc(n.monitor_agent_note)}</dd></div>` : ''}
             <div><dt>回收策略</dt><dd>${n.mode === 'spot' ? (n.auto_replenish_on_reclaim ? '被回收后自动补齐' : '仅销毁密钥') : '常态运行'}</dd></div>
           </dl>
           <div class="task-actions">
@@ -811,17 +808,6 @@ function renderLaunchPanel(): string {
             <i></i><span>被厂商回收时自动在同地域补齐一台</span>
           </label>
         </div>
-        ${
-          state.provider === 'aliyun'
-            ? `<div class="field span-2">
-          <label>云监控插件</label>
-          <label class="toggle boxed" title="需要 RAM 权限 cms:InstallMonitoringAgent；失败不影响节点">
-            <input id="c-agent" type="checkbox" ${state.installMonitorAgent ? 'checked' : ''} />
-            <i></i><span>节点就绪后自动安装云监控插件（监控页可读到内存 / 磁盘；不勾选也会用 SSH 补采）</span>
-          </label>
-        </div>`
-            : ''
-        }
       </div>
 
       <div class="launch-foot">
@@ -850,7 +836,7 @@ function launchCli(): string {
   const effType = effectiveInstanceType();
   const creds = providerCreds();
   const credArg = state.credentialId && creds.length > 1 && creds[0]?.id !== state.credentialId ? ` --cred-id ${state.credentialId}` : '';
-  return `./bin/noship up --provider ${state.provider}${credArg} --region ${state.region}${effType ? ` --type ${effType}` : ''} --count ${state.count} --protocol ${state.protocol} --ttl ${state.ttl} --budget ${state.budget}${state.autoReplenish ? '' : ' --no-auto-replenish'}${state.provider === 'aliyun' && state.installMonitorAgent ? ' --monitor-agent' : ''}`;
+  return `./bin/noship up --provider ${state.provider}${credArg} --region ${state.region}${effType ? ` --type ${effType}` : ''} --count ${state.count} --protocol ${state.protocol} --ttl ${state.ttl} --budget ${state.budget}${state.autoReplenish ? '' : ' --no-auto-replenish'}`;
 }
 
 function isMainland(region: string): boolean {
@@ -1386,10 +1372,6 @@ function bindEvents(): void {
     state.autoReplenish = (el as HTMLInputElement).checked;
     renderApp();
   });
-  on('#c-agent', 'change', (el) => {
-    state.installMonitorAgent = (el as HTMLInputElement).checked;
-    renderApp();
-  });
   on('#c-copy-cli', 'click', () => {
     void navigator.clipboard.writeText(launchCli()).then(() => toast('已复制等价 CLI 命令'));
   });
@@ -1653,7 +1635,6 @@ async function launchSpot(): Promise<void> {
         ttl_seconds: state.ttl,
         max_budget_cny: state.budget,
         auto_replenish_on_reclaim: state.autoReplenish,
-        install_monitor_agent: state.provider === 'aliyun' && state.installMonitorAgent,
         name_prefix: `NoShip-${state.provider.toUpperCase()}`,
       }),
     });
