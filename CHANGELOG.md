@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-06
+
+### Fixed
+
+- The scuttle audit list on the billing page is now paged and searchable: it loads 20 records at a time, loads more as you scroll to the bottom, and has a search box (node name, reason, provider, date). `GET /api/v1/billing/summary` now carries only the 20 most recent audits plus `scuttle_audit_total`; use the new `GET /api/v1/billing/audits` for the full history ([#2](https://github.com/icecoolr1/noship/issues/2)).
+
 ## [0.0.2] - 2026-12-06
 
 ### Fixed
@@ -38,6 +44,7 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.3...HEAD
+[0.0.3]: https://github.com/icecoolr1/noship/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/icecoolr1/noship/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/icecoolr1/noship/releases/tag/v0.0.1
