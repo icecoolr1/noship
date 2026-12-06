@@ -372,6 +372,23 @@ test('阿里云竞价节点全流程：实时机型价格 → 真实下单 → I
     assert.equal(bill.recent_scuttle_audits.length, 4);
     assert.ok(bill.recent_scuttle_audits.every((a) => a.key_shredded));
     assert.equal(bill.recent_scuttle_audits.filter((a) => !a.cloud_cascaded).length, 1);
+    assert.equal(bill.scuttle_audit_total, 4);
+
+    // 审计分页 + 搜索
+    type AuditPage = { total: number; items: Array<{ node_name: string; reason: string }> };
+    const page1 = (await t.call<AuditPage>('/billing/audits?limit=3&offset=0')).data;
+    assert.equal(page1.total, 4);
+    assert.equal(page1.items.length, 3);
+    const page2 = (await t.call<AuditPage>('/billing/audits?limit=3&offset=3')).data;
+    assert.equal(page2.total, 4);
+    assert.equal(page2.items.length, 1);
+    assert.equal([...page1.items, ...page2.items].length, 4, '分页合并后不丢不重');
+    const probe = bill.recent_scuttle_audits[0];
+    const byName = (await t.call<AuditPage>(`/billing/audits?q=${encodeURIComponent(probe.node_name.toUpperCase())}`)).data;
+    assert.ok(byName.total >= 1 && byName.total < 4 + 1 && byName.items.some((a) => a.node_name === probe.node_name), '不区分大小写，命中目标节点');
+    assert.equal((await t.call<AuditPage>('/billing/audits?q=__no_such_record__')).data.total, 0);
+    const clamped = (await t.call<AuditPage>('/billing/audits?limit=-5&offset=-9')).data;
+    assert.equal(clamped.items.length, 4, '非法 limit / offset 回落到默认值');
     assert.equal(bill.providers.find((p) => p.provider === 'aliyun')?.account_balance, 1234.56);
     assert.equal(bill.providers.find((p) => p.provider === 'volcengine')?.account_balance, null);
 

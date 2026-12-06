@@ -12,6 +12,8 @@ import type {
   ProtocolStandard,
   RegionListResult,
   RemoteSubscription,
+  ScuttleAuditEvent,
+  ScuttleAuditPage,
   SpotQuote,
 } from '../shared/models.js';
 import { renderQrSvg } from './qrcode.js';
@@ -29,6 +31,15 @@ interface AppState {
   clashBundle: ClashBundle | null;
   mobileToken: OneTimeMobileToken | null;
   billing: BillingDashboardSummary | null;
+  /** 销毁与回收审计：搜索词、已加载条目、匹配总数（分页 + 懒加载） */
+  auditQuery: string;
+  auditItems: ScuttleAuditEvent[];
+  auditTotal: number;
+  auditLoading: boolean;
+  auditLoaded: boolean;
+  auditError: string;
+  /** 上次加载列表时 summary 中的审计总数，变化说明有新记录，需要重新拉取 */
+  auditSeenTotal: number;
   regions: Partial<Record<CloudProviderType, RegionListResult>>;
   regionsLoading: Partial<Record<CloudProviderType, boolean>>;
   /** key = provider:region */
@@ -91,6 +102,13 @@ const state: AppState = {
   clashBundle: null,
   mobileToken: null,
   billing: null,
+  auditQuery: '',
+  auditItems: [],
+  auditTotal: 0,
+  auditLoading: false,
+  auditLoaded: false,
+  auditError: '',
+  auditSeenTotal: 0,
   regions: {},
   regionsLoading: {},
   instanceTypes: {},
@@ -314,6 +332,38 @@ async function loadRegions(provider: CloudProviderType, refresh = false): Promis
   }
 }
 
+const AUDIT_PAGE = 20;
+let auditSeq = 0;
+let auditTimer: number | undefined;
+let auditObserver: IntersectionObserver | null = null;
+
+/** 加载审计列表：reset=从头加载（搜索 / 有新记录），否则追加下一页；keep=重载时至少保留的条数，避免已展开的内容被收起 */
+async function loadAudits(opts: { reset?: boolean; keep?: number } = {}): Promise<void> {
+  if (!opts.reset && (state.auditLoading || state.auditItems.length >= state.auditTotal)) return;
+  const seq = ++auditSeq;
+  const offset = opts.reset ? 0 : state.auditItems.length;
+  const limit = opts.reset ? Math.min(100, Math.max(AUDIT_PAGE, opts.keep ?? 0)) : AUDIT_PAGE;
+  state.auditLoading = true;
+  try {
+    const page = await api<ScuttleAuditPage>(
+      `/billing/audits?q=${encodeURIComponent(state.auditQuery)}&offset=${offset}&limit=${limit}`
+    );
+    if (seq !== auditSeq) return;
+    state.auditItems = opts.reset ? page.items : [...state.auditItems, ...page.items];
+    state.auditTotal = page.total;
+    state.auditSeenTotal = state.billing?.scuttle_audit_total ?? page.total;
+    state.auditError = '';
+  } catch (err) {
+    if (seq === auditSeq) state.auditError = (err as Error).message || '加载失败';
+  } finally {
+    if (seq === auditSeq) {
+      state.auditLoaded = true;
+      state.auditLoading = false;
+      renderApp();
+    }
+  }
+}
+
 async function refreshAll(): Promise<void> {
   const prevCredKey = state.credentials.map((c) => c.id).join(',');
   try {
@@ -330,6 +380,9 @@ async function refreshAll(): Promise<void> {
     state.nodes = nodeRes.nodes || [];
     state.clashBundle = clashBundle;
     state.billing = billing;
+    if (state.auditLoaded && !state.auditLoading && billing.scuttle_audit_total !== state.auditSeenTotal) {
+      void loadAudits({ reset: true, keep: state.auditItems.length });
+    }
     syncCredentialSelection();
     const credKey = state.credentials.map((c) => c.id).join(',');
     if (!state.loadedOnce || credKey !== prevCredKey) {
@@ -424,6 +477,7 @@ function renderApp(): void {
   restoreForm(root, snap, sameView);
   lastRenderedView = state.view;
   bindEvents();
+  if (state.view === 'billing' && !state.auditLoaded && !state.auditLoading) void loadAudits({ reset: true });
 }
 
 function renderSidebar(): string {
@@ -1044,6 +1098,56 @@ function renderClash(): string {
 
 // ---- billing -------------------------------------------------------------
 
+function renderAuditRow(a: ScuttleAuditEvent): string {
+  return `
+            <div class="row">
+              <span class="status-dot ${a.reclaimed_by_provider ? 'warn' : 'off'}"></span>
+              <div class="row-main">
+                <strong>${esc(a.node_name)}</strong>
+                <span class="muted small">${esc(a.reason)} · ${new Date(a.scuttled_at).toLocaleString()}</span>
+                ${a.cloud_error ? `<span class="small warn-text">云端释放失败：${esc(a.cloud_error)}</span>` : ''}
+              </div>
+              ${a.reclaimed_by_provider ? '<span class="chip warn">厂商回收</span>' : ''}
+              ${a.mode === 'spot' ? (a.cloud_cascaded ? '<span class="chip ok">实例已释放</span>' : '<span class="chip warn">需手动释放</span>') : ''}
+              ${a.key_shredded ? '<span class="chip ok">密钥已销毁</span>' : ''}
+              <span class="mono">${typeof a.final_cost_cny === 'number' ? `¥${a.final_cost_cny.toFixed(4)}` : '—'}</span>
+            </div>`;
+}
+
+/** 审计面板：搜索 + 分页 + 滚动到底部自动懒加载（数据由 /billing/audits 提供） */
+function renderAuditPanel(): string {
+  const searching = state.auditQuery.trim() !== '';
+  const total = state.billing?.scuttle_audit_total ?? state.auditTotal;
+  const loaded = state.auditItems.length;
+  let body: string;
+  if (state.auditError) {
+    body = `<div class="empty-inline warn-text">加载失败：${esc(state.auditError)}</div>`;
+  } else if (!state.auditLoaded) {
+    body = '<div class="empty-inline">加载中…</div>';
+  } else if (loaded === 0) {
+    body = `<div class="empty-inline">${searching ? '没有匹配的记录' : '暂无记录'}</div>`;
+  } else {
+    body = `<div class="rows">${state.auditItems.map(renderAuditRow).join('')}</div>`;
+  }
+  const more =
+    loaded > 0 && loaded < state.auditTotal
+      ? `<div class="audit-more" id="audit-sentinel"><button class="btn" id="btn-audit-more" ${state.auditLoading ? 'disabled' : ''}>${state.auditLoading ? '加载中…' : `加载更多（${loaded} / ${state.auditTotal}）`}</button></div>`
+      : loaded > AUDIT_PAGE
+        ? `<div class="empty-inline">已显示全部 ${loaded} 条</div>`
+        : '';
+  return `
+    <section class="panel">
+      <div class="panel-head"><div><h2>销毁与回收审计</h2><p>记录云端释放结果、密钥覆写与替补节点；滚动到底部自动加载更多</p></div></div>
+      <div class="audit-search">
+        ${icon('search', 14)}
+        <input id="audit-q" type="search" placeholder="搜索节点名 / 原因 / 云厂商 / 日期" value="${esc(state.auditQuery)}" autocomplete="off" spellcheck="false" />
+        <span class="share-count mono">${searching ? `${state.auditTotal}/${total}` : total}</span>
+      </div>
+      ${body}
+      ${more}
+    </section>
+`;
+}
 function renderBilling(): string {
   const b = state.billing;
   const stats: Array<[string, string]> = [
@@ -1076,30 +1180,7 @@ function renderBilling(): string {
         </tbody>
       </table>
     </section>
-    <section class="panel">
-      <div class="panel-head"><div><h2>销毁与回收审计</h2><p>记录云端释放结果、密钥覆写与替补节点</p></div></div>
-      ${
-        !b?.recent_scuttle_audits?.length
-          ? '<div class="empty-inline">暂无记录</div>'
-          : `<div class="rows">${b.recent_scuttle_audits
-              .map(
-                (a) => `
-            <div class="row">
-              <span class="status-dot ${a.reclaimed_by_provider ? 'warn' : 'off'}"></span>
-              <div class="row-main">
-                <strong>${esc(a.node_name)}</strong>
-                <span class="muted small">${esc(a.reason)} · ${new Date(a.scuttled_at).toLocaleString()}</span>
-                ${a.cloud_error ? `<span class="small warn-text">云端释放失败：${esc(a.cloud_error)}</span>` : ''}
-              </div>
-              ${a.reclaimed_by_provider ? '<span class="chip warn">厂商回收</span>' : ''}
-              ${a.mode === 'spot' ? (a.cloud_cascaded ? '<span class="chip ok">实例已释放</span>' : '<span class="chip warn">需手动释放</span>') : ''}
-              ${a.key_shredded ? '<span class="chip ok">密钥已销毁</span>' : ''}
-              <span class="mono">${typeof a.final_cost_cny === 'number' ? `¥${a.final_cost_cny.toFixed(4)}` : '—'}</span>
-            </div>`
-              )
-              .join('')}</div>`
-      }
-    </section>
+    ${renderAuditPanel()}
   `;
 }
 
@@ -1131,6 +1212,26 @@ function bindEvents(): void {
   });
 
   on('#btn-new-task', 'click', () => focusComposer());
+
+  // 审计列表：搜索（防抖后从头加载）、手动加载更多、滚动到底部懒加载
+  on('#audit-q', 'input', (el) => {
+    state.auditQuery = (el as HTMLInputElement).value;
+    window.clearTimeout(auditTimer);
+    auditTimer = window.setTimeout(() => void loadAudits({ reset: true }), 300);
+  });
+  on('#btn-audit-more', 'click', () => void loadAudits());
+  auditObserver?.disconnect();
+  auditObserver = null;
+  const sentinel = document.getElementById('audit-sentinel');
+  if (sentinel && 'IntersectionObserver' in window) {
+    auditObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadAudits();
+      },
+      { root: document.querySelector('.content'), rootMargin: '0px 0px 160px 0px' }
+    );
+    auditObserver.observe(sentinel);
+  }
 
   on('#btn-theme', 'click', () => {
     state.theme = state.theme === 'system' ? 'dark' : state.theme === 'dark' ? 'light' : 'system';
