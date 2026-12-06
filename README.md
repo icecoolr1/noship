@@ -81,7 +81,7 @@ The UI is currently in Chinese. The screenshots below use a simulated cloud (no 
 
 ![Subscription page](docs/screenshots/subscription.png)
 
-**Credentials** — AK/SK are validated against the cloud API, then sealed with AES-256-GCM; only masked values are ever shown again. The page also shows the equivalent CLI command.
+**Credentials** — AK/SK are validated against the cloud API, then sealed with AES-256-GCM; only masked values are ever shown again. The page also shows the equivalent CLI command. Credentials are created by you in the cloud console; **make sure they can query and purchase instances** (see [Required API permissions](#required-api-permissions)).
 
 ![Credentials page](docs/screenshots/credentials.png)
 
@@ -138,8 +138,24 @@ Only Alibaba Cloud has been exercised against a real account (balance, prices, o
 
 - Node.js **22.13 or newer** (developed and tested on 24).
 - macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes).
-- A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—").
+- A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—"). See [Required API permissions](#required-api-permissions) for the exact actions.
 - Spot nodes must be able to reach GitHub (to download sing-box). Remote subscription needs the node's TCP port 80 reachable from the public Internet; in mainland China regions port 80 may be blocked by the provider without ICP filing.
+
+### Required API permissions
+
+Credentials are created by you in the cloud provider's console. **Before adding one, make sure the account / sub-account can query and purchase (create) instances**, otherwise validation or launching will fail with a permission error. These are the API actions No-Ship actually calls (the "write" ones create or delete billable or network resources):
+
+| | Alibaba Cloud (ECS / VPC / BSS) | Tencent Cloud (CVM / VPC / Billing) | Volcengine (ECS / VPC / Billing) |
+| --- | --- | --- | --- |
+| **Read only** (validate, regions, types, prices, stock, status, balance) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeVSwitches`, `DescribeSecurityGroups`, `QueryAccountBalance` (optional) | `DescribeRegions`, `DescribeZoneInstanceConfigInfos`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `DescribeAccountBalance` (optional) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `QueryBalanceAcct` (optional) |
+| **Write** (launch and release) | `RunInstances`, `DeleteInstances`, `CreateVpc`, `CreateVSwitch`, `CreateSecurityGroup`, `AuthorizeSecurityGroup`, `RevokeSecurityGroup` | `RunInstances`, `TerminateInstances`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `CreateSecurityGroupPolicies`, `DeleteSecurityGroupPolicies` | `RunInstances`, `DeleteInstance`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` |
+
+Notes:
+
+- The simplest setup is a **sub-account** granted the provider's ECS/CVM and VPC management permissions, plus billing read-only. The balance action is optional: without it the balance shows "—" but everything else works.
+- If you need a stricter policy, grant exactly the actions above. Missing a read action breaks region / type / price lists; missing a write action breaks launch or release.
+- Static nodes need no cloud credentials at all.
+- A permission error returned by the provider is shown as-is in the UI and CLI.
 
 ### Cloud provider restrictions
 

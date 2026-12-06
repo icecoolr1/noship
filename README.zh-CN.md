@@ -81,7 +81,7 @@ No-Ship 管理两类节点，区别在于服务器归谁、由谁决定它的生
 
 ![订阅页面](docs/screenshots/subscription.png)
 
-**凭证** —— AK/SK 先经云 API 校验再用 AES-256-GCM 封存，之后只显示脱敏值；页面同时给出等价的 CLI 命令。
+**凭证** —— AK/SK 先经云 API 校验再用 AES-256-GCM 封存，之后只显示脱敏值；页面同时给出等价的 CLI 命令。凭证由你在云厂商控制台申请，**请提前确保它具备查询和购买实例的权限**（见[所需的云 API 权限](#所需的云-api-权限)）。
 
 ![凭证页面](docs/screenshots/credentials.png)
 
@@ -138,8 +138,24 @@ open dist/mac/No-Ship.app     # macOS
 
 - Node.js **22.13 及以上**（在 24 上开发和测试）。
 - 构建或运行原生应用需要 macOS；需要系统自带的 `ssh` 命令（用于部署和管理节点）。
-- 带 AccessKey 的云账号。建议使用**子账号**，权限包括：ECS/CVM 实例与镜像读写、VPC / 子网 / 安全组读写、账单余额只读（可选，无此权限时余额显示「—」）。
+- 带 AccessKey 的云账号。建议使用**子账号**，权限包括：ECS/CVM 实例与镜像读写、VPC / 子网 / 安全组读写、账单余额只读（可选，无此权限时余额显示「—」）。具体的 API 动作见[所需的云 API 权限](#所需的云-api-权限)。
 - 竞价节点需能访问 GitHub（下载 sing-box）。远程订阅需要节点 TCP 80 端口可从公网访问；中国内地地域如未备案，80 端口可能被云厂商拦截。
+
+### 所需的云 API 权限
+
+凭证由你在云厂商控制台自行申请。**添加凭证前，请先确认该账号 / 子账号具备查询和购买（创建）实例的权限**，否则校验或拉起时会报权限错误。下表是 No-Ship 实际调用的 API 动作（「写」类动作会创建或删除计费资源和网络资源）：
+
+| | 阿里云（ECS / VPC / BSS） | 腾讯云（CVM / VPC / Billing） | 火山引擎（ECS / VPC / Billing） |
+| --- | --- | --- | --- |
+| **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
+| **写**（拉起与释放） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
+
+说明：
+
+- 最省事的做法是建一个**子账号**，授予云厂商的 ECS/CVM 与 VPC 管理权限，再加账单只读。余额动作可选：没有它余额显示「—」，其他功能不受影响。
+- 如需更严格的策略，按上表逐项授权即可。缺少读类动作会导致地域 / 机型 / 价格列表不可用；缺少写类动作会导致无法拉起或释放。
+- 常态节点完全不需要云凭证。
+- 云厂商返回的权限错误会原样显示在界面和 CLI 中。
 
 ### 云厂商的业务限制
 
