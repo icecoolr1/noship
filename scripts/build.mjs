@@ -1,0 +1,431 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { stripTypeScriptTypes } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { buildIcns } from './icon.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+const srcDir = path.join(rootDir, 'src');
+const testsDir = path.join(rootDir, 'tests');
+const distDir = path.join(rootDir, 'dist');
+const checkOnly = process.argv.includes('--check-only');
+// --release：产出可分发的 .app（内置 JS 载荷、运行时查找 node、数据目录放入 Application Support，不含任何本机绝对路径）
+const releaseBuild = process.argv.includes('--release');
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version;
+
+function collectTSFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectTSFiles(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+const srcFiles = collectTSFiles(srcDir);
+const testFiles = collectTSFiles(testsDir);
+const allTsFiles = [...srcFiles, ...testFiles];
+
+if (!checkOnly) {
+  fs.rmSync(distDir, { recursive: true, force: true });
+  fs.mkdirSync(distDir, { recursive: true });
+}
+
+for (const file of allTsFiles) {
+  const relToRoot = path.relative(rootDir, file);
+  const tsSource = fs.readFileSync(file, 'utf8');
+  const jsOutput = stripTypeScriptTypes(tsSource, {
+    mode: 'strip',
+    sourceUrl: relToRoot,
+  });
+
+  if (!checkOnly) {
+    const subPath = file.startsWith(srcDir)
+      ? path.relative(srcDir, file)
+      : path.join('tests', path.relative(testsDir, file));
+    const outPath = path.join(distDir, subPath.replace(/\.ts$/, '.js'));
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, jsOutput, 'utf8');
+  }
+}
+
+if (!checkOnly) {
+  for (const asset of ['index.html', 'styles.css']) {
+    const srcAsset = path.join(srcDir, 'renderer', asset);
+    const dstAsset = path.join(distDir, 'renderer', asset);
+    fs.mkdirSync(path.dirname(dstAsset), { recursive: true });
+    fs.copyFileSync(srcAsset, dstAsset);
+  }
+
+  const cliBin = path.join(rootDir, 'bin', 'noship');
+  if (fs.existsSync(cliBin)) {
+    fs.chmodSync(cliBin, 0o755);
+  }
+
+  // 在 macOS 平台自动生成含顶部菜单栏托盘 (NSStatusItem) 与 WKWebView 窗口的 No-Ship.app 原生客户端包
+  if (process.platform === 'darwin') {
+    buildMacNativeAppBundle();
+  }
+
+  console.log(`[No-Ship Build] Compiled ${allTsFiles.length} TypeScript modules into dist/`);
+} else {
+  console.log(`[No-Ship Check] TypeScript syntax check passed for ${allTsFiles.length} modules.`);
+}
+
+function buildMacNativeAppBundle() {
+  const appBundleDir = path.join(distDir, 'mac', 'No-Ship.app', 'Contents');
+  const macOSDir = path.join(appBundleDir, 'MacOS');
+  const resourcesDir = path.join(appBundleDir, 'Resources');
+  fs.mkdirSync(macOSDir, { recursive: true });
+  fs.mkdirSync(resourcesDir, { recursive: true });
+
+  const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key>
+  <string>NoShipMac</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.ixian.noship.desktop</string>
+  <key>CFBundleName</key>
+  <string>No-Ship</string>
+  <key>CFBundleDisplayName</key>
+  <string>No-Ship (无舰)</string>
+  <key>CFBundleVersion</key>
+  <string>${pkgVersion}</string>
+  <key>CFBundleShortVersionString</key>
+  <string>${pkgVersion}</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
+  <key>LSUIElement</key>
+  <false/>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>`;
+  fs.writeFileSync(path.join(appBundleDir, 'Info.plist'), infoPlist, 'utf8');
+
+  if (!buildIcns(path.join(resourcesDir, 'AppIcon.icns'), path.join(distDir, 'mac'))) {
+    console.warn('[No-Ship Build] AppIcon.icns 生成失败（sips / iconutil 不可用），将使用系统默认图标');
+  }
+
+  // 开发构建：直接引用本机 node 与 dist 路径；发布构建：内置载荷并在运行时解析 node
+  let launchBlock;
+  let resolveNodeMethod = '';
+  if (releaseBuild) {
+    const appPayload = path.join(resourcesDir, 'app');
+    fs.rmSync(appPayload, { recursive: true, force: true });
+    for (const part of ['main', 'renderer', 'shared', 'cli']) {
+      fs.cpSync(path.join(distDir, part), path.join(appPayload, part), { recursive: true });
+    }
+    fs.writeFileSync(path.join(appPayload, 'package.json'), JSON.stringify({ type: 'module' }) + '\n', 'utf8');
+
+    resolveNodeMethod = `
+// 解析 Node.js：NOSHIP_NODE 环境变量 → 常见安装路径 → 登录 shell 的 PATH（覆盖 nvm / fnm / volta 等）
+- (NSString *)resolveNodePath {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableArray *candidates = [NSMutableArray array];
+    NSString *fromEnv = [[NSProcessInfo processInfo].environment objectForKey:@"NOSHIP_NODE"];
+    if (fromEnv.length > 0) [candidates addObject:fromEnv];
+    [candidates addObjectsFromArray:@[@"/opt/homebrew/bin/node", @"/usr/local/bin/node", @"/usr/bin/node"]];
+    for (NSString *p in candidates) {
+        if ([fm isExecutableFileAtPath:p]) return p;
+    }
+    NSTask *probe = [[NSTask alloc] init];
+    probe.launchPath = @"/bin/zsh";
+    probe.arguments = @[@"-ilc", @"command -v node"];
+    NSPipe *pipe = [NSPipe pipe];
+    probe.standardOutput = pipe;
+    probe.standardError = [NSFileHandle fileHandleWithNullDevice];
+    probe.standardInput = [NSFileHandle fileHandleWithNullDevice];
+    @try {
+        [probe launch];
+        NSData *data = [[pipe fileHandleForReading] readDataToEndOfFile];
+        [probe waitUntilExit];
+        NSString *out = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        for (NSString *line in [out componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+            NSString *t = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+            if ([t hasPrefix:@"/"] && [fm isExecutableFileAtPath:t]) return t;
+        }
+    } @catch (NSException *e) {}
+    return nil;
+}
+`;
+    launchBlock = `
+    NSString *nodePath = [self resolveNodePath];
+    if (nodePath == nil) {
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = @"未找到 Node.js";
+        alert.informativeText = @"No-Ship 需要 Node.js 22.13 或更高版本（已在 24 上测试）。请先安装 Node.js（例如 brew install node），或设置环境变量 NOSHIP_NODE 指向 node 可执行文件。";
+        [alert runModal];
+        [NSApp terminate:nil];
+        return;
+    }
+    NSString *entryPath = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"app/main/index.js"];
+    NSString *dataDir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"No-Ship"];
+    NSMutableDictionary *env = [[NSProcessInfo processInfo].environment mutableCopy];
+    if (env[@"NOSHIP_DATA_DIR"] == nil) env[@"NOSHIP_DATA_DIR"] = dataDir;
+    self.backendTask = [[NSTask alloc] init];
+    self.backendTask.launchPath = nodePath;
+    self.backendTask.arguments = @[entryPath];
+    self.backendTask.environment = env;
+    @try {
+        [self.backendTask launch];
+    } @catch (NSException *e) {}
+`;
+  } else {
+    const nodeBin = process.execPath;
+    const entryJs = path.join(distDir, 'main', 'index.js');
+    launchBlock = `
+    self.backendTask = [[NSTask alloc] init];
+    self.backendTask.launchPath = @"${nodeBin}";
+    self.backendTask.arguments = @[@"${entryJs}"];
+    @try {
+        [self.backendTask launch];
+    } @catch (NSException *e) {}
+`;
+  }
+
+  const objcSource = `
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+
+// 透明标题栏下 WKWebView 会吞掉鼠标事件，顶部覆盖一条透明拖拽条以支持拖动/双击缩放窗口
+@interface NoShipDragStrip : NSView
+@end
+@implementation NoShipDragStrip
+- (BOOL)mouseDownCanMoveWindow { return YES; }
+- (void)mouseDown:(NSEvent *)event {
+    if (event.clickCount == 2) { [self.window performZoom:nil]; return; }
+    [self.window performWindowDragWithEvent:event];
+}
+@end
+
+@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@property (strong, nonatomic) NSWindow *window;
+@property (strong, nonatomic) WKWebView *webView;
+@property (strong, nonatomic) NSStatusItem *statusItem;
+@property (strong, nonatomic) NSTask *backendTask;
+@property (assign, nonatomic) BOOL forceQuit;
+@end
+
+@implementation AppDelegate
+${resolveNodeMethod}
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    // 1. 自动启动内置的纯 TypeScript 本地核心主进程
+${launchBlock}
+    // 2. 顶部应用主菜单：⌘Q 退出、⌘W 关闭到托盘、⌘C/⌘V/⌘A 等编辑快捷键 (WKWebView 依赖主菜单分发)
+    [self buildMainMenu];
+
+    // 3. 创建 macOS 顶部菜单栏任务栏托盘图标 (NSStatusItem)
+    self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
+    self.statusItem.button.title = @"🛸 No-Ship";
+    NSMenu *trayMenu = [[NSMenu alloc] initWithTitle:@"No-Ship"];
+    [self addItem:@"显示 / 隐藏主窗口" action:@selector(toggleMainWindow) key:@"" to:trayMenu];
+    [trayMenu addItem:[NSMenuItem separatorItem]];
+    [self addItem:@"刷新节点任务列表" action:@selector(reloadWebView) key:@"" to:trayMenu];
+    [self addItem:@"全局紧急自沉 (销毁全部节点与密钥)" action:@selector(triggerPanicScuttle) key:@"" to:trayMenu];
+    [trayMenu addItem:[NSMenuItem separatorItem]];
+    [self addItem:@"退出 No-Ship" action:@selector(quitApp) key:@"q" to:trayMenu];
+    self.statusItem.menu = trayMenu;
+
+    // 4. 创建原生桌面窗口与 WKWebView
+    NSRect frame = NSMakeRect(0, 0, 1240, 820);
+    NSUInteger style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
+    self.window = [[NSWindow alloc] initWithContentRect:frame styleMask:style backing:NSBackingStoreBuffered defer:NO];
+    self.window.title = @"No-Ship";
+    self.window.titlebarAppearsTransparent = YES;
+    self.window.titleVisibility = NSWindowTitleHidden;
+    self.window.contentMinSize = NSMakeSize(880, 600);
+    self.window.delegate = self;
+    [self.window center];
+
+    WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+    NSView *container = [[NSView alloc] initWithFrame:frame];
+    self.webView = [[WKWebView alloc] initWithFrame:container.bounds configuration:config];
+    self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [container addSubview:self.webView];
+    NoShipDragStrip *strip = [[NoShipDragStrip alloc] initWithFrame:NSMakeRect(0, frame.size.height - 30, frame.size.width, 30)];
+    strip.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    [container addSubview:strip];
+    self.window.contentView = container;
+    [self.window makeKeyAndOrderFront:nil];
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(450 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+        [self reloadWebView];
+    });
+}
+
+- (NSMenuItem *)addItem:(NSString *)title action:(SEL)action key:(NSString *)key to:(NSMenu *)menu {
+    NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:key];
+    item.target = self;
+    return item;
+}
+
+// 标准 macOS 主菜单；target 为 nil 的项走响应链 (WKWebView 处理 copy:/paste:/undo: 等)
+- (void)buildMainMenu {
+    NSMenu *mainMenu = [[NSMenu alloc] init];
+
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"No-Ship"];
+    [appMenu addItemWithTitle:@"关于 No-Ship" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    [self addItem:@"显示主窗口" action:@selector(showMainWindow) key:@"0" to:appMenu];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    [appMenu addItemWithTitle:@"隐藏 No-Ship" action:@selector(hide:) keyEquivalent:@"h"];
+    NSMenuItem *hideOthers = [appMenu addItemWithTitle:@"隐藏其他" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+    hideOthers.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+    [appMenu addItemWithTitle:@"全部显示" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    [self addItem:@"退出 No-Ship" action:@selector(quitApp) key:@"q" to:appMenu];
+    NSMenuItem *appItem = [[NSMenuItem alloc] init];
+    appItem.submenu = appMenu;
+    [mainMenu addItem:appItem];
+
+    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"编辑"];
+    [editMenu addItemWithTitle:@"撤销" action:@selector(undo:) keyEquivalent:@"z"];
+    NSMenuItem *redo = [editMenu addItemWithTitle:@"重做" action:@selector(redo:) keyEquivalent:@"z"];
+    redo.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    [editMenu addItem:[NSMenuItem separatorItem]];
+    [editMenu addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:@"拷贝" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
+    NSMenuItem *editItem = [[NSMenuItem alloc] init];
+    editItem.submenu = editMenu;
+    [mainMenu addItem:editItem];
+
+    NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:@"显示"];
+    [self addItem:@"重新载入" action:@selector(reloadWebView) key:@"r" to:viewMenu];
+    NSMenuItem *fullScreen = [viewMenu addItemWithTitle:@"进入全屏幕" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+    fullScreen.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
+    NSMenuItem *viewItem = [[NSMenuItem alloc] init];
+    viewItem.submenu = viewMenu;
+    [mainMenu addItem:viewItem];
+
+    NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"窗口"];
+    [windowMenu addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [windowMenu addItemWithTitle:@"缩放" action:@selector(performZoom:) keyEquivalent:@""];
+    [windowMenu addItemWithTitle:@"关闭窗口 (驻留菜单栏)" action:@selector(performClose:) keyEquivalent:@"w"];
+    [windowMenu addItem:[NSMenuItem separatorItem]];
+    [windowMenu addItemWithTitle:@"前置全部窗口" action:@selector(arrangeInFront:) keyEquivalent:@""];
+    NSMenuItem *windowItem = [[NSMenuItem alloc] init];
+    windowItem.submenu = windowMenu;
+    [mainMenu addItem:windowItem];
+
+    NSApp.mainMenu = mainMenu;
+    NSApp.windowsMenu = windowMenu;
+}
+
+- (void)showMainWindow {
+    [self.window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
+// 窗口关闭到菜单栏后，点击 Dock 图标重新唤出主窗口
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    if (!flag) [self showMainWindow];
+    return YES;
+}
+
+- (void)reloadWebView {
+    NSURL *url = [NSURL URLWithString:@"http://127.0.0.1:17788/?shell=mac"];
+    [self.webView loadRequest:[NSURLRequest requestWithURL:url]];
+}
+
+- (void)toggleMainWindow {
+    if (self.window.isVisible && NSApp.isActive) {
+        [self.window orderOut:nil];
+    } else {
+        [self showMainWindow];
+    }
+}
+
+- (void)triggerPanicScuttle {
+    NSURL *url = [NSURL URLWithString:@"http://127.0.0.1:17788/api/v1/nodes/scuttle-all"];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+    req.HTTPMethod = @"POST";
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self reloadWebView];
+        });
+    }] resume];
+}
+
+// 点击关闭按钮时最小化驻留至 macOS 顶部菜单栏托盘，不中断后台隐匿隧道
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    if (!self.forceQuit) {
+        [self.window orderOut:nil];
+        return NO;
+    }
+    return YES;
+}
+
+// ⌘Q / 托盘「退出」/ Dock「退出」统一走 terminate:，在 applicationWillTerminate 中结束后台核心进程
+- (void)quitApp {
+    self.forceQuit = YES;
+    [NSApp terminate:nil];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)notification {
+    if (self.backendTask && self.backendTask.isRunning) {
+        [self.backendTask terminate];
+    }
+}
+@end
+
+int main(int argc, const char * argv[]) {
+    @autoreleasepool {
+        NSApplication *app = [NSApplication sharedApplication];
+        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        AppDelegate *delegate = [[AppDelegate alloc] init];
+        app.delegate = delegate;
+        [app run];
+    }
+    return 0;
+}
+`;
+
+  const srcPath = path.join(distDir, 'mac', 'NoShipMac.m');
+  const binPath = path.join(macOSDir, 'NoShipMac');
+  fs.writeFileSync(srcPath, objcSource, 'utf8');
+  try {
+    execFileSync('/usr/bin/clang', [
+      '-fobjc-arc',
+      '-framework',
+      'Cocoa',
+      '-framework',
+      'WebKit',
+      srcPath,
+      '-o',
+      binPath,
+    ]);
+    fs.unlinkSync(srcPath);
+    if (releaseBuild) {
+      // 无开发者证书时使用 ad-hoc 签名，保证 Apple Silicon 上可启动（仍需用户首次手动放行）
+      const appDir = path.join(distDir, 'mac', 'No-Ship.app');
+      execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', appDir]);
+      const releaseDir = path.join(distDir, 'release');
+      fs.mkdirSync(releaseDir, { recursive: true });
+      const zipPath = path.join(releaseDir, `No-Ship-${pkgVersion}-macos-${process.arch}.zip`);
+      fs.rmSync(zipPath, { force: true });
+      execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', appDir, zipPath]);
+      console.log(`[No-Ship Build] Release archive: dist/release/${path.basename(zipPath)}`);
+    }
+    console.log(`[No-Ship Build] Built native macOS Menu-Bar & Desktop client: dist/mac/No-Ship.app`);
+  } catch (err) {
+    // clang / 框架头不可用时不阻断其余构建，但必须打印原因，避免静默产出缺少可执行文件的 .app
+    console.warn(`[No-Ship Build] macOS 原生壳编译失败: ${String(err?.stderr || err?.message || err).trim()}`);
+  }
+}

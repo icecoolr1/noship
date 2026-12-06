@@ -1,0 +1,36 @@
+# Changelog
+
+[English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-06
+
+First public release. macOS (Apple Silicon) only; Windows and Linux are not verified.
+
+### Added
+
+- Pure TypeScript desktop client with zero npm dependencies: native macOS menu-bar app with a WKWebView window, local HTTP service on `127.0.0.1:17788`, CLI (`bin/noship`) and AI Skill.
+- Alibaba Cloud, Tencent Cloud and Volcengine drivers: credential validation with balance lookup, live regions, live instance types with spot prices and stock, ordering, status sync, release and security-group port opening.
+- Protocols: VLESS + Reality, Hysteria 2, TUIC v5, Shadowsocks-2022 via sing-box.
+- Spot reclaim detection with optional automatic replenishment, per-node TTL and budget limits, cloud-side scheduled release and an on-instance shutdown fallback.
+- No-Chamber encrypted vault: per-secret AES-256-GCM envelope encryption, HKDF-SHA256 key derivation from a hardware identifier and local seed, zeroing and multi-pass overwrite on destruction.
+- Clash Verge Rev / Mihomo output: local subscription (stable token across restarts), single-node share links, one-time LAN subscription.
+- HTTPS remote subscription served by each spot node, with Let's Encrypt certificates issued for the node's public IP through a built-in ACME client (RFC 8555 / 8738, `http-01`), automatic renewal, and a fallback that relays signed ACME requests through the node when the local network cannot reach Let's Encrypt.
+- Dark / light / system theme UI, task dashboard, subscription and billing views.
+- `npm run pack:mac` builds a distributable, ad-hoc signed macOS app and zip archive (`dist/release/`). The app resolves `node` at launch and stores its vault in `~/Library/Application Support/No-Ship`.
+- MIT license, English and Chinese README and changelog.
+
+### Known limitations
+
+- Tencent Cloud and Volcengine are covered by a simulator only, not by a real account.
+- Hysteria 2 / TUIC deployment and importing the remote subscription on a real phone client are not verified end to end.
+- The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
+- Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
+
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/icecoolr1/noship/releases/tag/v2.0.0

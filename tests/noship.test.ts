@@ -1,0 +1,868 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  ChamberEngine,
+  shredEnvelope,
+  zeroBuffer,
+} from '../main/crypto/chamber.js';
+import { CloudOrchestrator, type CloudCreds } from '../main/cloud/orchestrator.js';
+import { buildAliyunRPCQuery, percentEncode } from '../main/cloud/signing.js';
+import type { SshRunner } from '../main/net/remote.js';
+import { NavigatorDesktopController } from '../main/server.js';
+import { ChamberVault } from '../main/vault/vault.js';
+import type {
+  BillingDashboardSummary,
+  ClashBundle,
+  CredentialView,
+  DaemonStatus,
+  InstanceTypeList,
+  NodePublicView,
+  OneTimeMobileToken,
+  RegionListResult,
+} from '../shared/models.js';
+import { ipToBytes } from '../main/acme/client.js';
+import { FAKE_ACME_DIRECTORY, makeFakeAcme } from './fakeAcme.js';
+import { makeFakeCloud } from './fakeCloud.js';
+
+const STATIC_IP = '203.0.113.50';
+
+/** 假 SSH：记录脚本并按脚本内容返回成功输出 */
+function makeFakeSsh(opts: { fail?: boolean } = {}) {
+  const scripts: Array<{ host: string; user: string; script: string; keyHead: string }> = [];
+  const runner: SshRunner = async (target, script) => {
+    scripts.push({ host: target.host, user: target.user, script, keyHead: target.privateKey.toString('utf8').split('\n')[0] });
+    if (opts.fail) return { code: 255, stdout: '', stderr: 'ssh: connect to host port 22: Connection refused' };
+    if (script.includes('systemctl is-active')) return { code: 0, stdout: 'active\n', stderr: '' };
+    if (script.includes('authorized_keys.noship.new')) return { code: 0, stdout: 'noship-rotated\n', stderr: '' };
+    return { code: 0, stdout: 'noship-installed\n', stderr: '' };
+  };
+  return { runner, scripts };
+}
+
+/** 假 TCP 探测：模拟云主机 IP 与静态主机可达 */
+const fakeProbe = async (host: string): Promise<number | null> =>
+  host.startsWith('198.51.100.') || host === STATIC_IP ? 12 : null;
+
+async function startController(
+  opts: { fetch?: ReturnType<typeof makeFakeCloud>['fetch']; ssh?: SshRunner; acmeFetch?: ReturnType<typeof makeFakeAcme>['fetch'] } = {}
+) {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-test-'));
+  const engine = new ChamberEngine(tmpDir);
+  const vault = new ChamberVault(tmpDir, engine);
+  const controller = new NavigatorDesktopController(engine, vault, '127.0.0.1:0', path.resolve(process.cwd(), 'dist/renderer'), {
+    cloud: new CloudOrchestrator({ fetchImpl: opts.fetch }),
+    ssh: opts.ssh ?? makeFakeSsh().runner,
+    probe: fakeProbe,
+    startWatchdog: false,
+    acmeFetch: opts.acmeFetch,
+    acmeDirectory: opts.acmeFetch ? FAKE_ACME_DIRECTORY : undefined,
+  });
+  const server = http.createServer(controller.createRequestHandler());
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/v1`;
+  const call = async <T>(endpoint: string, init?: RequestInit): Promise<{ status: number; data: T }> => {
+    const resp = await fetch(`${base}${endpoint}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    });
+    const text = await resp.text();
+    let parsed: unknown = text;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // raw YAML
+    }
+    return { status: resp.status, data: parsed as T };
+  };
+  const raw = (endpoint: string): Promise<Response> => fetch(`${base}${endpoint}`);
+  const close = (): void => {
+    server.close();
+    controller.close();
+  };
+  return { tmpDir, engine, vault, controller, call, raw, close };
+}
+
+test('No-Chamber envelope encryption, memory zeroing, and 3-pass crypto-shredding', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-chamber-test-'));
+  const engine = new ChamberEngine(tmpDir);
+
+  assert.ok(engine.getFingerprintId().startsWith('IXIAN-'));
+
+  const rawSecretIp = Buffer.from('47.242.168.199', 'utf8');
+  const env = engine.seal(rawSecretIp, 'node-ip:test-node-1');
+
+  assert.ok(!Buffer.from(env.ct, 'base64').includes(rawSecretIp));
+
+  assert.throws(() => {
+    engine.open(env, 'node-ip:wrong-aad');
+  });
+
+  const opened = engine.open(env, 'node-ip:test-node-1');
+  assert.equal(opened.toString('utf8'), '47.242.168.199');
+  zeroBuffer(opened);
+  assert.ok(opened.every((b) => b === 0));
+
+  const keyMat = engine.generateSealedEd25519Key('node-001');
+  assert.ok(keyMat.publicKeyAuthorized.startsWith('ssh-ed25519 '));
+  assert.ok(keyMat.publicKeyFingerprint.startsWith('SHA256:'));
+
+  shredEnvelope(keyMat.sealedPrivateKey);
+  assert.equal(keyMat.sealedPrivateKey.shredded, true);
+  assert.throws(() => {
+    engine.open(keyMat.sealedPrivateKey, 'node-ssh-key:node-001');
+  });
+
+  engine.close();
+});
+
+test('凭证录入：真实 API 校验 + 余额 (鉴权失败不入库 / 子账号无账单权限余额为 null)', async () => {
+  const cloud = makeFakeCloud({ badAks: ['LTAI5tBadKey0001', 'AKIDBadKey0002'], noBillingAks: ['LTAI5tSubAcct0003', 'AKLTVolcSub0004'] });
+  const t = await startController({ fetch: cloud.fetch });
+  try {
+    const add = (provider: string, ak: string, sk: string) =>
+      t.call<CredentialView & { error?: string }>('/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ provider, alias: `${provider}-${ak.slice(-4)}`, access_key: ak, secret_key: sk }),
+      });
+
+    const ali = await add('aliyun', 'LTAI5tGoodKey0009', 'AliyunGoodSecret0009');
+    assert.equal(ali.status, 201);
+    assert.equal(ali.data.account_balance, 1234.56);
+    assert.equal(ali.data.verified, true);
+    assert.ok(!JSON.stringify(ali.data).includes('LTAI5tGoodKey0009'));
+    assert.ok(!JSON.stringify(ali.data).includes('AliyunGoodSecret0009'));
+
+    const tx = await add('tencent', 'AKIDGoodKey0010', 'TencentGoodSecret0010');
+    assert.equal(tx.data.account_balance, 500.12, '腾讯云余额单位为分');
+
+    const volc = await add('volcengine', 'AKLTGoodKey0011', 'VolcGoodSecret0011');
+    assert.equal(volc.data.account_balance, 88.8);
+
+    // 鉴权失败：400 且不入库
+    const bad = await add('aliyun', 'LTAI5tBadKey0001', 'AliyunBadSecret0001');
+    assert.equal(bad.status, 400);
+    assert.match(bad.data.error ?? '', /AK\/SK 校验失败/);
+    assert.ok(!(bad.data.error ?? '').includes('AliyunBadSecret0001'));
+    const badTx = await add('tencent', 'AKIDBadKey0002', 'TencentBadSecret0002');
+    assert.equal(badTx.status, 400);
+
+    // 子账号无账单权限：DescribeRegions 确认有效，余额为 null 并附原因
+    const sub = await add('aliyun', 'LTAI5tSubAcct0003', 'AliyunSubSecret0003');
+    assert.equal(sub.status, 201);
+    assert.equal(sub.data.account_balance, null);
+    assert.match(sub.data.balance_error ?? '', /NotAuthorized/);
+    const volcSub = await add('volcengine', 'AKLTVolcSub0004', 'VolcSubSecret0004');
+    assert.equal(volcSub.data.account_balance, null);
+
+    const list = await t.call<{ credentials: CredentialView[] }>('/credentials');
+    assert.equal(list.data.credentials.length, 5);
+
+    // 重新查询余额
+    const refreshed = await t.call<CredentialView>(`/credentials/${ali.data.id}/balance`, { method: 'POST' });
+    assert.equal(refreshed.data.account_balance, 1234.56);
+    assert.ok(refreshed.data.balance_updated_at);
+  } finally {
+    t.close();
+  }
+});
+
+test('阿里云竞价节点全流程：实时机型价格 → 真实下单 → IP/部署就绪 → 回收预警 → 回收自动补齐 → 销毁', async () => {
+  const cloud = makeFakeCloud();
+  const ssh = makeFakeSsh();
+  const prevLanHost = process.env.NOSHIP_LAN_HOST;
+  process.env.NOSHIP_LAN_HOST = '127.0.0.1';
+  const t = await startController({ fetch: cloud.fetch, ssh: ssh.runner });
+  try {
+    const status = await t.call<DaemonStatus>('/status');
+    assert.equal(status.data.chamber_status, 'SEALED_ZERO_PLAINTEXT');
+
+    // 未录入凭证时机型列表为空并提示，不返回任何估算价格
+    const noCred = await t.call<InstanceTypeList>('/cloud/instance-types?provider=aliyun&region=cn-hongkong');
+    assert.equal(noCred.status, 200);
+    assert.equal(noCred.data.types.length, 0);
+    assert.match(noCred.data.error ?? '', /请先录入/);
+
+    const cred = await t.call<CredentialView>('/credentials', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: 'LTAI5tE2eKey0001', secret_key: 'AliyunE2eSecret0001' }),
+    });
+    assert.equal(cred.status, 201);
+
+    // 实时机型：只含有库存的机型，价格取最新时间戳中最便宜的可用区；GPU 规格被排除
+    const types = await t.call<InstanceTypeList>(`/cloud/instance-types?credential_id=${cred.data.id}&region=cn-hongkong`);
+    assert.equal(types.status, 200);
+    assert.deepEqual(types.data.types.map((q) => q.instance_type), ['ecs.e-c1m1.large', 'ecs.u1-c1m2.large']);
+    const cheapest = types.data.types[0];
+    assert.equal(cheapest.spot_hourly_price_cny, 0.035);
+    assert.equal(cheapest.zone, 'cn-hongkong-b');
+    assert.equal(cheapest.on_demand_price_cny, 0.33);
+    assert.equal(cheapest.discount_percent, 89);
+    assert.equal(cheapest.cpu, 2);
+
+    // 指定售罄机型：拒绝下单
+    const soldOut = await t.call<{ error: string }>('/nodes/spot', {
+      method: 'POST',
+      body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', instance_type: 'ecs.c7.large', count: 1 }),
+    });
+    assert.equal(soldOut.status, 400);
+    assert.match(soldOut.data.error, /售罄/);
+
+    // 非法机型 ID 不得透传
+    for (const bad of ['../etc/passwd', 'ecs c7', 'a', '<script>']) {
+      const r = await t.call<{ error: string }>(`/cloud/instance-types?provider=aliyun&custom=${encodeURIComponent(bad)}`);
+      assert.equal(r.status, 400);
+    }
+
+    // 下单 2 台 (未指定机型 → 取实时最便宜)
+    const spot = await t.call<{ created_count: number; nodes: NodePublicView[]; errors: string[] }>('/nodes/spot', {
+      method: 'POST',
+      body: JSON.stringify({
+        credential_id: cred.data.id,
+        region: 'cn-hongkong',
+        count: 2,
+        protocol: 'vless-reality',
+        ttl_seconds: 3600,
+        max_budget_cny: 10,
+        auto_replenish_on_reclaim: true,
+        name_prefix: 'NoShip-HK',
+      }),
+    });
+    assert.equal(spot.status, 201);
+    assert.equal(spot.data.created_count, 2);
+    const [n1, n2] = spot.data.nodes;
+    assert.equal(n1.status, 'provisioning');
+    assert.equal(n1.public_ip, '');
+    assert.equal(n1.latency_ms, null);
+    assert.equal(n1.traffic_up_bytes, null);
+    assert.equal(n1.spot_hourly_price_cny, 0.035);
+    assert.equal(n1.instance_type, 'ecs.e-c1m1.large');
+    assert.equal(n1.zone, 'cn-hongkong-b');
+    assert.ok(cloud.instances.has(n1.cloud_instance_id));
+
+    const runCalls = cloud.calls.filter((c) => c.action === 'RunInstances');
+    assert.equal(runCalls.length, 2);
+    const rp = runCalls[0].params;
+    assert.equal(rp.SpotStrategy, 'SpotAsPriceGo');
+    assert.equal(rp.InstanceChargeType, 'PostPaid');
+    assert.equal(rp.InternetChargeType, 'PayByTraffic');
+    assert.ok(rp.AutoReleaseTime, '云端定时释放兜底');
+    assert.equal(runCalls[0].url.includes('UserData'), false, 'UserData 走 POST 表单');
+    const userData = Buffer.from(rp.UserData, 'base64').toString('utf8');
+    assert.ok(userData.includes('sing-box'));
+    assert.ok(userData.includes('ssh-ed25519 '));
+    assert.equal(cloud.actions('aliyun').filter((a) => a === 'CreateVpc').length, 1, '网络资源复用');
+    for (const c of cloud.calls) assert.ok(!c.url.includes('AliyunE2eSecret0001'), 'SecretKey 不得出现在请求中');
+
+    // 云端还没分配 IP：同步后仍为 provisioning，订阅中不出现
+    await t.controller.billing.tick();
+    let nodes = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes;
+    assert.ok(nodes.every((n) => n.status === 'provisioning'));
+    assert.equal((await t.call<ClashBundle>('/clash/bundle')).data.active_node_count, 0);
+
+    // 开机并分配 IP → 端口可达 → running
+    cloud.bootAll();
+    for (const n of nodes) t.controller.billing.markForSync(n.id);
+    await t.controller.billing.tick();
+    nodes = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes;
+    assert.ok(nodes.every((n) => n.status === 'running'), JSON.stringify(nodes.map((n) => [n.status, n.status_detail])));
+    assert.ok(nodes.every((n) => /^198\.51\.100\.\d+$/.test(n.public_ip)));
+    // 延迟为本机实测
+    await t.controller.billing.tick();
+    nodes = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes;
+    assert.ok(nodes.every((n) => n.latency_ms === 12 && n.latency_checked_at));
+
+    // 常态节点：真实 SSH 部署 + 新密钥验证后才轮换
+    const staticRes = await t.call<NodePublicView>('/nodes/static', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'HK-Static',
+        provider: 'tencent',
+        ip: STATIC_IP,
+        ssh_port: 22,
+        ssh_user: 'root',
+        ssh_private_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nuserProvidedKeyMaterial\n-----END OPENSSH PRIVATE KEY-----',
+        protocol: 'hysteria2',
+        monthly_fee_cny: 0,
+      }),
+    });
+    assert.equal(staticRes.status, 201);
+    assert.equal(staticRes.data.status, 'running');
+    assert.equal(staticRes.data.spot_hourly_price_cny, null, '未填月费不计费');
+    assert.equal(ssh.scripts.length, 2);
+    assert.equal(ssh.scripts[0].keyHead, '-----BEGIN OPENSSH PRIVATE KEY-----');
+    assert.ok(ssh.scripts[0].script.includes('noship-node'));
+    assert.ok(ssh.scripts[1].script.includes('authorized_keys.noship.new'), '第二步用新密钥登录后才替换 authorized_keys');
+
+    // 金库落盘为整包加密
+    const disk = fs.readFileSync(path.join(t.tmpDir, 'no-chamber.vault.enc'), 'utf8');
+    assert.ok(!disk.includes(STATIC_IP));
+    assert.ok(!disk.includes('LTAI5tE2eKey0001'));
+
+    // Clash 订阅：只含 running 节点，hy2 带证书指纹 (Mihomo: 无冒号 hex)
+    const bundle = (await t.call<ClashBundle>('/clash/bundle')).data;
+    assert.equal(bundle.active_node_count, 3);
+    assert.ok(bundle.yaml_config_preview.includes(STATIC_IP));
+    assert.match(bundle.yaml_config_preview, /fingerprint: "[0-9a-f]{64}"/);
+    const hy2 = bundle.share_links.find((l) => l.node_id === staticRes.data.id);
+    assert.ok(hy2?.uri.startsWith('hysteria2://'));
+    assert.ok(bundle.share_links.find((l) => l.protocol === 'vless-reality')?.uri.includes('security=reality'));
+    const subToken = new URL(bundle.subscription_url).searchParams.get('token') ?? '';
+    const sub = await t.raw(`/sub/clash?token=${encodeURIComponent(subToken)}`);
+    assert.equal(sub.status, 200);
+    assert.equal(sub.headers.get('subscription-userinfo'), null, '不再输出伪造的流量信息');
+
+    // 手机一次性订阅
+    const tok = await t.call<OneTimeMobileToken>('/clash/mobile-token', { method: 'POST' });
+    assert.equal(tok.status, 201);
+    const pull1 = await fetch(tok.data.sub_url);
+    assert.equal(pull1.status, 200);
+    assert.ok((await pull1.text()).includes(STATIC_IP));
+
+    // 回收预告：阿里云 OperationLocks = Recycling
+    cloud.instances.get(n1.cloud_instance_id)!.recycling = true;
+    t.controller.billing.markForSync(n1.id);
+    await t.controller.billing.tick();
+    const warned = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes.find((n) => n.id === n1.id);
+    assert.equal(warned?.reclaim_status, 'reclaim_warning');
+
+    // 实例被回收 (消失) → 自动补齐 1 台并擦除旧密钥
+    cloud.instances.delete(n1.cloud_instance_id);
+    t.controller.billing.markForSync(n1.id);
+    await t.controller.billing.tick();
+    nodes = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes;
+    assert.ok(!nodes.some((n) => n.id === n1.id));
+    const replacement = nodes.find((n) => n.mode === 'spot' && n.id !== n2.id);
+    assert.ok(replacement, '应补齐替补节点');
+    assert.equal(replacement.status, 'provisioning');
+    assert.ok(replacement.name.startsWith('NoShip-HK-'));
+    assert.equal(cloud.calls.filter((c) => c.action === 'RunInstances').length, 3);
+
+    // 删除仍有节点的凭证：拒绝
+    const delCred = await t.call<{ error: string }>(`/credentials/${cred.data.id}`, { method: 'DELETE' });
+    assert.equal(delCred.status, 400);
+
+    // 云端释放失败：节点保留；force 才从本地移除并记录失败
+    cloud.failTerminate.add(n2.cloud_instance_id);
+    const failDel = await t.call<{ error: string }>(`/nodes/${n2.id}/scuttle`, { method: 'POST' });
+    assert.equal(failDel.status, 400);
+    assert.match(failDel.data.error, /IncorrectInstanceStatus/);
+    assert.ok((await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes.some((n) => n.id === n2.id));
+    const forced = await t.call<{ cloud_cascaded: boolean; cloud_error?: string }>(`/nodes/${n2.id}/scuttle?force=1`, { method: 'POST' });
+    assert.equal(forced.status, 200);
+    assert.equal(forced.data.cloud_cascaded, false);
+    assert.ok(forced.data.cloud_error);
+
+    // 全局销毁
+    const all = await t.call<{ scuttled_count: number; failed: unknown[] }>('/tray/action', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'scuttle-all' }),
+    });
+    assert.equal(all.status, 200);
+    assert.equal(all.data.scuttled_count, 2);
+    assert.equal(all.data.failed.length, 0);
+    assert.ok(!cloud.instances.has(replacement.cloud_instance_id), '替补实例已在云端释放');
+
+    const bill = (await t.call<BillingDashboardSummary>('/billing/summary')).data;
+    assert.equal(bill.total_active_nodes, 0);
+    assert.equal(bill.reclaimed_auto_healed_count, 1);
+    assert.equal(bill.recent_scuttle_audits.length, 4);
+    assert.ok(bill.recent_scuttle_audits.every((a) => a.key_shredded));
+    assert.equal(bill.recent_scuttle_audits.filter((a) => !a.cloud_cascaded).length, 1);
+    assert.equal(bill.providers.find((p) => p.provider === 'aliyun')?.account_balance, 1234.56);
+    assert.equal(bill.providers.find((p) => p.provider === 'volcengine')?.account_balance, null);
+
+    // 节点清空后可删除凭证
+    assert.equal((await t.call(`/credentials/${cred.data.id}`, { method: 'DELETE' })).status, 200);
+  } finally {
+    t.close();
+    if (prevLanHost === undefined) delete process.env.NOSHIP_LAN_HOST;
+    else process.env.NOSHIP_LAN_HOST = prevLanHost;
+  }
+});
+
+test('常态节点：SSH 失败时报错且不入库', async () => {
+  const t = await startController({ ssh: makeFakeSsh({ fail: true }).runner });
+  try {
+    const r = await t.call<{ error: string }>('/nodes/static', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Bad',
+        ip: STATIC_IP,
+        ssh_private_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----',
+        protocol: 'vless-reality',
+      }),
+    });
+    assert.equal(r.status, 400);
+    assert.match(r.data.error, /SSH 部署失败/);
+    assert.equal((await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes.length, 0);
+  } finally {
+    t.close();
+  }
+});
+
+test('腾讯云 / 火山引擎驱动：实时机型价格、竞价下单参数、状态与释放', async () => {
+  const cloud = makeFakeCloud();
+  const orch = new CloudOrchestrator({ fetchImpl: cloud.fetch });
+  const spec = (region: string, zone: string, instanceType: string) => ({
+    region,
+    zone,
+    instanceType,
+    nodeName: 'NoShip-T-abcdef',
+    userData: `#!/bin/bash\n${'echo sing-box\n'.repeat(200)}`,
+    sshPublicKey: 'ssh-ed25519 AAAA test',
+    openPorts: [{ port: 40000, protocol: 'udp' as const }],
+    ttlSeconds: 3600,
+  });
+
+  // 腾讯云
+  const tx: CloudCreds = { credentialId: 'c-tx', provider: 'tencent', ak: 'AKIDDriverKey01', sk: 'TencentDriverSecret01' };
+  const txTypes = await orch.listInstanceTypes(tx, 'ap-hongkong');
+  assert.equal(txTypes.error, undefined);
+  assert.deepEqual(txTypes.types.map((q) => q.instance_type), ['SA5.MEDIUM2'], '售罄与 GPU 机型不出现');
+  assert.equal(txTypes.types[0].spot_hourly_price_cny, 0.05);
+  assert.equal(txTypes.types[0].zone, 'ap-hongkong-3');
+  assert.equal(txTypes.types[0].on_demand_price_cny, 0.3);
+  await assert.rejects(orch.resolveLaunchQuote(tx, 'ap-hongkong', 'S5.MEDIUM4'), /售罄/);
+  const txQuote = await orch.resolveLaunchQuote(tx, 'ap-hongkong', '');
+  const txInst = await orch.launch(tx, spec('ap-hongkong', txQuote.zone, txQuote.instance_type));
+  const txRun = cloud.calls.find((c) => c.provider === 'tencent' && c.action === 'RunInstances')!;
+  assert.equal(txRun.params.InstanceChargeType, 'SPOTPAID');
+  assert.equal(txRun.params.InstanceMarketOptions.MarketType, 'spot');
+  assert.equal(txRun.params.ActionTimer.TimerAction, 'TerminateInstances');
+  assert.equal(txRun.params.InternetAccessible.PublicIpAssigned, true);
+  assert.equal(txRun.params.Placement.Zone, 'ap-hongkong-3');
+  assert.equal(txRun.headers['X-TC-Region'], 'ap-hongkong');
+  assert.ok(cloud.actions('tencent').includes('CreateSecurityGroupPolicies'));
+  assert.equal((await orch.describe(tx, 'ap-hongkong', txInst.instanceId)).state, 'pending');
+  cloud.bootAll();
+  const txState = await orch.describe(tx, 'ap-hongkong', txInst.instanceId);
+  assert.equal(txState.state, 'running');
+  assert.match(txState.publicIp, /^198\.51\.100\./);
+  await orch.terminate(tx, { region: 'ap-hongkong', instanceId: txInst.instanceId, securityGroupId: txInst.securityGroupId, openPorts: [], extra: {} });
+  assert.equal((await orch.describe(tx, 'ap-hongkong', txInst.instanceId)).state, 'missing');
+  // 已不存在的实例再次释放视为成功
+  await orch.terminate(tx, { region: 'ap-hongkong', instanceId: txInst.instanceId, securityGroupId: '', openPorts: [], extra: {} });
+
+  // 火山引擎
+  const volc: CloudCreds = { credentialId: 'c-volc', provider: 'volcengine', ak: 'AKLTDriverKey02', sk: 'VolcDriverSecret02' };
+  const vTypes = await orch.listInstanceTypes(volc, 'cn-hongkong');
+  assert.deepEqual(vTypes.types.map((q) => q.instance_type), ['ecs.c3il.large']);
+  assert.equal(vTypes.types[0].spot_hourly_price_cny, 0.044);
+  assert.equal(vTypes.types[0].memory_gb, 4);
+  assert.equal(vTypes.types[0].on_demand_price_cny, null, '火山引擎不返回原价时为 null');
+  const vInst = await orch.launch(volc, spec('cn-hongkong', 'cn-hongkong-a', 'ecs.c3il.large'));
+  const vRun = cloud.calls.find((c) => c.provider === 'volcengine' && c.action === 'RunInstances')!;
+  assert.equal(vRun.params.SpotStrategy, 'SpotAsPriceGo');
+  assert.ok(vRun.params['NetworkInterfaces.1.SubnetId']);
+  assert.ok(vRun.params['NetworkInterfaces.1.SecurityGroupIds.1']);
+  assert.equal(vRun.params['EipAddress.ChargeType'], 'PayByTraffic');
+  assert.equal(vRun.params['EipAddress.ReleaseWithInstance'], 'true');
+  assert.equal(vRun.params['Volumes.1.VolumeType'], 'ESSD_PL0');
+  assert.ok(vRun.params.Password && vRun.params.Password.length >= 12);
+  assert.ok(!vRun.url.includes('UserData'), '长参数走 POST 表单');
+  cloud.bootAll();
+  const vState = await orch.describe(volc, 'cn-hongkong', vInst.instanceId);
+  assert.equal(vState.state, 'running');
+  assert.ok(vState.publicIp);
+  await orch.terminate(volc, { region: 'cn-hongkong', instanceId: vInst.instanceId, securityGroupId: vInst.securityGroupId, openPorts: [{ port: 40000, protocol: 'udp' }], extra: {} });
+  assert.ok(cloud.actions('volcengine').includes('RevokeSecurityGroupIngress'));
+  assert.equal(cloud.instances.size, 0);
+});
+
+test('地域列表：签名 DescribeRegions 实时拉取 + 缓存 + 失败回退', async () => {
+  const cloud = makeFakeCloud();
+  let failNext = false;
+  const fetchImpl = async (url: string, init?: RequestInit): Promise<Response> => {
+    if (failNext) {
+      failNext = false;
+      throw new Error(`connect ECONNREFUSED while calling ${url}`);
+    }
+    return cloud.fetch(url, init);
+  };
+  const t = await startController({ fetch: fetchImpl });
+  const regionCalls = () => cloud.calls.filter((c) => c.action === 'DescribeRegions');
+  const getRegions = async (qs: string): Promise<RegionListResult> => {
+    const r = await t.call<RegionListResult>(`/cloud/regions?${qs}`);
+    assert.equal(r.status, 200);
+    return r.data;
+  };
+  try {
+    const builtin = await getRegions('provider=aliyun');
+    assert.equal(builtin.source, 'builtin');
+    assert.ok(builtin.regions.length >= 20);
+    assert.equal(cloud.calls.length, 0);
+
+    const creds: Record<string, string> = {};
+    for (const [provider, ak, sk] of [
+      ['aliyun', 'LTAI5tRegionAk001', 'AliyunRegionSecret0001'],
+      ['tencent', 'AKIDRegionAk002', 'TencentRegionSecret0002'],
+      ['volcengine', 'AKLTRegionAk003', 'VolcRegionSecret0003'],
+    ]) {
+      const r = await t.call<CredentialView>('/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ provider, alias: provider, access_key: ak, secret_key: sk }),
+      });
+      creds[provider] = r.data.id;
+    }
+    assert.equal(regionCalls().length, 0, '余额查询成功时不额外调用 DescribeRegions');
+
+    const ali = await getRegions(`credential_id=${creds.aliyun}`);
+    assert.equal(ali.source, 'live');
+    assert.deepEqual(ali.regions.map((r) => r.region), ['cn-hongkong', 'eu-central-1', 'me-east-1', 'cn-hangzhou']);
+    assert.ok(!('quote' in ali.regions[0]), '地域不再附带估算报价');
+    const aliCall = regionCalls()[0];
+    assert.ok(aliCall.url.includes('Signature='));
+    assert.ok(!aliCall.url.includes('AliyunRegionSecret0001'));
+
+    const cached = await getRegions(`credential_id=${creds.aliyun}`);
+    assert.equal(cached.source, 'cache');
+    assert.equal(regionCalls().length, 1);
+
+    const tx = await getRegions('provider=tencent');
+    assert.equal(tx.source, 'live');
+    assert.deepEqual(tx.regions.map((r) => r.region), ['ap-hongkong', 'na-ashburn']);
+    const txHeaders = regionCalls()[1].headers;
+    assert.equal(txHeaders['X-TC-Version'], '2017-03-12');
+    assert.ok(txHeaders.Authorization.startsWith('TC3-HMAC-SHA256 Credential=AKIDRegionAk002/'));
+
+    const volc = await getRegions(`credential_id=${creds.volcengine}`);
+    assert.equal(volc.source, 'live');
+    assert.equal(volc.regions.length, 3);
+    assert.ok(regionCalls()[3].url.includes('NextToken=tok2'));
+
+    failNext = true;
+    const fallback = await getRegions(`credential_id=${creds.aliyun}&refresh=1`);
+    assert.equal(fallback.source, 'cache');
+    assert.ok(fallback.error);
+    assert.ok(!fallback.error!.includes('LTAI5tRegionAk001'));
+
+    await t.call(`/credentials/${creds.aliyun}`, { method: 'DELETE' });
+    assert.equal((await getRegions('provider=aliyun')).source, 'builtin');
+  } finally {
+    t.close();
+  }
+});
+
+test('旧版金库迁移：明文 public_ip + 清除旧字段 + 清理早期伪造的余额与节点', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-migrate-test-'));
+  const engine = new ChamberEngine(tmpDir);
+  const realIp = '203.0.113.9';
+
+  const legacyNode = {
+    id: 'legacy-node-1',
+    name: 'Legacy-HK',
+    mode: 'spot',
+    provider: 'aliyun',
+    region: 'cn-hongkong',
+    zone: 'cn-hongkong-a',
+    instance_type: 'ecs.c7.large',
+    cloud_instance_id: 'i-legacy-1',
+    vpc_id: 'vpc-legacy',
+    security_group_id: 'sg-legacy',
+    key_pair_name: 'kp-legacy',
+    protocol: 'vless-reality',
+    remote_port: 24443,
+    ssh_port: 22,
+    ssh_user: 'root',
+    sealed_real_ip: engine.seal(Buffer.from(realIp, 'utf8'), 'node-ip:legacy-node-1'),
+    masked_ip: '203.0.***.***',
+    local_relay_port: 40123,
+    ssh_public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILegacy',
+    ssh_key_fingerprint: 'SHA256:legacy',
+    password_auth_disabled: true,
+    key_rotated: true,
+    status: 'running',
+    spot_hourly_price_cny: 0.1,
+    traffic_price_per_gb_cny: 0.8,
+    latency_ms: 30,
+    ttl_seconds: 3600,
+    max_budget_cny: 5,
+    created_at: new Date().toISOString(),
+    sealed_ssh_private_key: engine.seal(Buffer.from('legacy-key', 'utf8'), 'node-ssh-key:legacy-node-1'),
+    sealed_protocol_secret: engine.seal(Buffer.from('{}', 'utf8'), 'node-proto:legacy-node-1'),
+  };
+  const legacyAudit = {
+    id: 'audit-legacy-1',
+    node_id: 'legacy-node-0',
+    node_name: 'Legacy-Old',
+    masked_ip: '198.51.***.***',
+    reason: 'legacy reclaim',
+    key_shredded: true,
+    cloud_cascaded: true,
+    scuttled_at: new Date().toISOString(),
+  };
+  // 早期版本伪造的数据：AK 哈希余额、随机实例 ID 的竞价节点、未真正部署的常态节点
+  const fakeSpot = { ...legacyNode, id: 'fake-spot', cloud_instance_id: 'i-ali-0123456789', sealed_real_ip: undefined, public_ip: '47.242.1.1' };
+  const fakeStatic = { ...legacyNode, id: 'fake-static', mode: 'static', cloud_instance_id: 'static-0123abcd', sealed_real_ip: undefined, public_ip: '47.243.1.1' };
+  const legacyCred = {
+    id: 'cred-legacy',
+    provider: 'aliyun',
+    alias: 'old',
+    default_region: 'cn-hongkong',
+    masked_access_key: 'LTAI****0001',
+    sealed_access_key: engine.seal(Buffer.from('LTAI5tLegacy0001', 'utf8'), 'cred-ak:cred-legacy'),
+    sealed_secret_key: engine.seal(Buffer.from('LegacySecret0001', 'utf8'), 'cred-sk:cred-legacy'),
+    verified: true,
+    account_balance: 898.75,
+    currency: 'CNY',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const legacyState = {
+    credentials: { 'cred-legacy': legacyCred },
+    nodes: { 'legacy-node-1': legacyNode, 'fake-spot': fakeSpot, 'fake-static': fakeStatic },
+    audits: [legacyAudit, { ...legacyAudit, id: 'audit-fake', cloud_instance_id: 'i-tx-abcdef0123' }],
+  };
+  fs.writeFileSync(
+    path.join(tmpDir, 'no-chamber.vault.enc'),
+    JSON.stringify(engine.seal(Buffer.from(JSON.stringify(legacyState), 'utf8'), 'no-chamber-master-vault-v2')),
+    { mode: 0o600 }
+  );
+
+  const vault = new ChamberVault(tmpDir, engine);
+  const raw = vault.listRawNodeRecords();
+  assert.equal(raw.length, 1, '伪造的竞价 / 常态节点应被清除');
+  assert.equal(raw[0].id, 'legacy-node-1');
+  const cred = vault.listCredentials()[0];
+  assert.equal(cred.account_balance, null, '旧版 AK 哈希余额应清空');
+  assert.equal(cred.verified, false);
+  assert.equal(vault.listScuttleAudits().length, 1);
+  assert.equal(raw[0].public_ip, realIp, '旧 sealed_real_ip 应解密为明文 public_ip');
+  const rawObj = raw[0] as unknown as Record<string, unknown>;
+  for (const legacyKey of ['sealed_real_ip', 'masked_ip', 'local_relay_port']) {
+    assert.ok(!(legacyKey in rawObj), `${legacyKey} 应被移除`);
+  }
+
+  const view = vault.listNodes()[0];
+  assert.equal(view.public_ip, realIp);
+  assert.equal(view.endpoint, `${realIp}:24443`);
+
+  // 迁移结果已持久化：重新加载不再包含旧字段
+  const reloaded = new ChamberVault(tmpDir, engine);
+  const reloadedNode = reloaded.listRawNodeRecords()[0] as unknown as Record<string, unknown>;
+  assert.equal(reloadedNode.public_ip, realIp);
+  assert.ok(!('sealed_real_ip' in reloadedNode));
+  assert.ok(!('masked_ip' in reloadedNode));
+  engine.close();
+});
+
+test('Aliyun RPC signature matches the official documentation vector & RFC3986 percent-encoding', () => {
+  const { signature } = buildAliyunRPCQuery(
+    'testid',
+    'testsecret',
+    { Action: 'DescribeRegions', Format: 'XML' },
+    { method: 'GET', now: new Date('2016-02-23T12:46:24Z'), nonce: '3ee8c1b8-83d3-44af-a94f-4e0ad82fd6cf' }
+  );
+  assert.equal(signature, 'OLeaidS1JvxuMvnyHOwuJ+uX5qY=');
+  assert.equal(percentEncode("a b*c!'()~"), 'a%20b%2Ac%21%27%28%29~');
+});
+
+/** 假节点 SSH：按脚本里的 base64 写文件 / rm 维护每台主机的虚拟文件系统，并回显脚本中的完成标记 */
+function makeNodeFsSsh(relayTo?: { current?: (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<Response> }) {
+  const files = new Map<string, Map<string, string>>();
+  const scripts: Array<{ host: string; script: string }> = [];
+  const relayed: string[] = [];
+  const runner: SshRunner = async (target, script) => {
+    scripts.push({ host: target.host, script });
+    const curl = /(?:\| )?curl -sS -m 30 -i (.*?) \|? ?(?:<\/dev\/null )?\| base64/.exec(script);
+    if (curl && relayTo?.current) {
+      const args = [...curl[1].matchAll(/-([A-Za-z]) '((?:[^']|'\\'')*)'|-([A-Za-z]) (\S+)|'([^']+)'$/g)];
+      const headers: Record<string, string> = {};
+      let method = 'GET';
+      let url = '';
+      for (const a of args) {
+        if (a[1] === 'H' && a[2].includes(': ')) headers[a[2].split(': ')[0]] = a[2].slice(a[2].indexOf(': ') + 2);
+        if (a[3] === 'X') method = a[4];
+        if (a[5]) url = a[5];
+      }
+      if (/ -I( |$)/.test(curl[1])) method = 'HEAD';
+      url ||= /'(https:[^']+)'\s*(?:<\/dev\/null\s*)?\| base64/.exec(script)?.[1] ?? '';
+      const bodyB64 = /^printf '%s' '([A-Za-z0-9+/=]*)' \| base64 -d \| curl/m.exec(script)?.[1];
+      const res = await relayTo.current(url, { method, headers, body: bodyB64 === undefined ? undefined : Buffer.from(bodyB64, 'base64').toString('utf8') });
+      relayed.push(`${method} ${new URL(url).pathname}`);
+      const head = [`HTTP/2 ${res.status}`, ...[...res.headers].map(([k, v]) => `${k}: ${v}`)].join('\r\n');
+      const raw = Buffer.concat([Buffer.from(`${head}\r\n\r\n`, 'latin1'), Buffer.from(await res.arrayBuffer())]);
+      return { code: 0, stdout: raw.toString('base64'), stderr: '' };
+    }
+    const fsOf = files.get(target.host) ?? new Map<string, string>();
+    files.set(target.host, fsOf);
+    const out: string[] = [];
+    for (const line of script.split('\n')) {
+      const w = /^printf '%s' '([A-Za-z0-9+/=]*)' \| base64 -d \| \$SUDO tee '([^']+)'/.exec(line);
+      if (w) fsOf.set(w[2].replace(/\.tmp$/, ''), Buffer.from(w[1], 'base64').toString('utf8'));
+      const rm = /^\$SUDO rm -f '([^']+)'/.exec(line);
+      if (rm) fsOf.delete(rm[1]);
+      const echo = /(?:^|&& )echo (noship-[a-z-]+)$/.exec(line);
+      if (echo) out.push(echo[1]);
+    }
+    return { code: 0, stdout: out.join('\n') + '\n', stderr: '' };
+  };
+  return { runner, files, scripts, relayed };
+}
+
+test('ACME 工具：IPv4 / IPv6 字节序转换', () => {
+  assert.equal(ipToBytes('47.251.11.131').toString('hex'), '2ffb0b83');
+  assert.equal(ipToBytes('2001:db8::1').toString('hex'), '20010db8000000000000000000000001');
+  assert.equal(ipToBytes('::ffff:1.2.3.4').toString('hex'), '00000000000000000000ffff01020304');
+  assert.throws(() => ipToBytes('999.1.1.1'));
+});
+
+test('节点自托管远程订阅：放行端口 → SSH 安装 → ACME IP 证书 → 节点变化重推 → 续期 → 失败重试 → 换令牌', async () => {
+  const cloud = makeFakeCloud();
+  const relayTo: { current?: ReturnType<typeof makeFakeAcme>['fetch'] } = {};
+  const ssh = makeNodeFsSsh(relayTo);
+  const failIps = new Set<string>();
+  const acme = makeFakeAcme({
+    validate: (ip, token) => (failIps.has(ip) ? undefined : ssh.files.get(ip)?.get(`/etc/noship-node/sub/acme/${token}`)),
+  });
+  relayTo.current = acme.fetch;
+  acme.state.badNonceOnce = true;
+  let directBlocked = false;
+  const directFetch: typeof acme.fetch = async (url, init) => {
+    if (directBlocked) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+    return acme.fetch(url, init);
+  };
+  const t = await startController({ fetch: cloud.fetch, ssh: ssh.runner, acmeFetch: directFetch });
+  try {
+    const cred = await t.call<CredentialView>('/credentials', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: 'LTAI5tSubKey0001', secret_key: 'AliyunSubSecret0001' }),
+    });
+    const launch = async (): Promise<NodePublicView> => {
+      const r = await t.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+        method: 'POST',
+        body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', count: 1, protocol: 'vless-reality', ttl_seconds: 3600, name_prefix: 'Sub' }),
+      });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      cloud.bootAll();
+      t.controller.billing.markForSync(r.data.nodes[0].id);
+      await t.controller.billing.tick();
+      const n = (await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes.find((x) => x.id === r.data.nodes[0].id)!;
+      assert.equal(n.status, 'running');
+      return n;
+    };
+
+    // 无运行节点：无远程订阅
+    let bundle = (await t.call<ClashBundle>('/clash/bundle')).data;
+    assert.equal(bundle.remote_subscription_url, '');
+    assert.deepEqual(bundle.remote_subscriptions, []);
+
+    const n1 = await launch();
+    bundle = (await t.call<ClashBundle>('/clash/bundle')).data;
+    assert.equal(bundle.remote_subscriptions[0].status, 'pending');
+    assert.equal(bundle.remote_subscription_url, '', '未就绪前不给推荐地址');
+
+    bundle = (await t.call<ClashBundle>('/clash/remote-sub/sync', { method: 'POST' })).data;
+    const r1 = bundle.remote_subscriptions[0];
+    assert.equal(r1.status, 'ready', r1.detail);
+    const m = /^https:\/\/(198\.51\.100\.\d+):(\d+)\/([A-Za-z0-9_-]{43})\/clash\.yaml$/.exec(bundle.remote_subscription_url);
+    assert.ok(m, bundle.remote_subscription_url);
+    const [, ip1, portStr, token] = m;
+    const port = Number(portStr);
+    assert.equal(ip1, n1.public_ip);
+    assert.ok(port >= 20000 && port < 32000);
+
+    // 安全组放行 80 与订阅端口
+    const authz = cloud.calls.filter((c) => c.action === 'AuthorizeSecurityGroup').map((c) => JSON.stringify(c.params));
+    assert.ok(authz.some((p) => p.includes('80/80')), '放行 80/tcp');
+    assert.ok(authz.some((p) => p.includes(`${port}/${port}`)), '放行订阅端口');
+
+    // 节点文件：服务脚本、令牌、订阅内容、证书；验证文件已清理
+    const f1 = ssh.files.get(ip1)!;
+    assert.ok(f1.get('/etc/noship-node/sub.py')?.includes('acme-challenge'));
+    assert.equal(f1.get('/etc/noship-node/sub/token'), token);
+    assert.ok(f1.get('/etc/noship-node/sub/clash.yaml')?.includes(`server: ${ip1}`));
+    assert.equal([...f1.keys()].filter((k) => k.includes('/acme/')).length, 0, '验证文件已清理');
+    const cert = new (await import('node:crypto')).X509Certificate(f1.get('/etc/noship-node/sub/cert.pem')!);
+    assert.ok(cert.checkIP(ip1));
+    const key = (await import('node:crypto')).createPrivateKey(f1.get('/etc/noship-node/sub/key.pem')!);
+    assert.ok(cert.checkPrivateKey(key), '证书与私钥匹配');
+    assert.ok(cert.checkIssued(new (await import('node:crypto')).X509Certificate(acme.caPem)));
+    assert.ok(r1.cert_expires_at && new Date(r1.cert_expires_at).getTime() > Date.now() + 150 * 3600e3);
+
+    // 订单：IP 标识符 + shortlived profile；badNonce 自动重试
+    const order1 = [...acme.orders.values()][0];
+    assert.deepEqual(order1.identifiers, [{ type: 'ip', value: ip1 }]);
+    assert.equal(order1.profile, 'shortlived');
+    assert.equal(acme.state.badNonceOnce, false);
+
+    // 令牌 / ACME 账户私钥不以明文落盘
+    const disk = fs.readFileSync(path.join(t.tmpDir, 'no-chamber.vault.enc'), 'utf8');
+    assert.ok(!disk.includes(token));
+    assert.ok(!disk.includes('BEGIN PRIVATE KEY'));
+
+    // 无变化：再次同步不产生 SSH 与 ACME 调用
+    const sshBefore = ssh.scripts.length;
+    const ordersBefore = acme.orders.size;
+    await t.controller.remoteSub.reconcile();
+    assert.equal(ssh.scripts.length, sshBefore);
+    assert.equal(acme.orders.size, ordersBefore);
+
+    assert.equal(ssh.relayed.length, 0, '直连可用时不经节点代发');
+
+    // 第二台节点上线 (本机直连 ACME 被网络拦截 → 由节点 curl 代发已签名请求)：节点 1 收到含两台节点的新订阅，节点 2 获得自己的证书
+    const n2 = await launch();
+    directBlocked = true;
+    await t.controller.remoteSub.reconcile();
+    directBlocked = false;
+    assert.ok(ssh.relayed.some((r) => r.startsWith('POST /new-order')), JSON.stringify(ssh.relayed));
+    assert.ok(ssh.relayed.some((r) => r.startsWith('HEAD /new-nonce') || r.startsWith('GET /directory')));
+    assert.ok(ssh.relayed.some((r) => r.startsWith('POST /cert/')));
+    bundle = (await t.call<ClashBundle>('/clash/bundle')).data;
+    assert.equal(bundle.remote_subscriptions.length, 2);
+    assert.ok(bundle.remote_subscriptions.every((r) => r.status === 'ready'));
+    for (const ip of [n1.public_ip, n2.public_ip]) {
+      const yaml = ssh.files.get(ip)!.get('/etc/noship-node/sub/clash.yaml')!;
+      assert.ok(yaml.includes(`server: ${n1.public_ip}`) && yaml.includes(`server: ${n2.public_ip}`), `${ip} 订阅含全部节点`);
+    }
+    assert.equal(acme.orders.size, 2);
+
+    // 证书剩余不足 4 天：自动续期
+    t.vault.patchNode(n1.id, { sub_cert_expires_at: new Date(Date.now() + 24 * 3600e3).toISOString() });
+    await t.controller.remoteSub.reconcile();
+    assert.equal(acme.orders.size, 3);
+    assert.ok(new Date(t.vault.getNodeRecord(n1.id)!.sub_cert_expires_at!).getTime() > Date.now() + 150 * 3600e3);
+
+    // 续期验证失败：证书仍有效时保持可用并记录重试；已过期则标记失败
+    failIps.add(n2.public_ip);
+    t.vault.patchNode(n2.id, { sub_cert_expires_at: new Date(Date.now() + 3600e3).toISOString() });
+    await t.controller.remoteSub.reconcile();
+    let r2 = (await t.call<ClashBundle>('/clash/bundle')).data.remote_subscriptions.find((r) => r.node_id === n2.id)!;
+    assert.equal(r2.status, 'ready');
+    assert.match(r2.detail ?? '', /http-01 验证失败.*30 分钟后自动重试/);
+    const ordersAfterFail = acme.orders.size;
+    await t.controller.remoteSub.reconcile();
+    assert.equal(acme.orders.size, ordersAfterFail, '重试间隔内不再申请 (避免触发限流)');
+    t.vault.patchNode(n2.id, { sub_cert_expires_at: new Date(Date.now() - 1000).toISOString() });
+    await t.controller.remoteSub.reconcile({ force: true });
+    r2 = (await t.call<ClashBundle>('/clash/bundle')).data.remote_subscriptions.find((r) => r.node_id === n2.id)!;
+    assert.equal(r2.status, 'failed');
+    failIps.clear();
+    await t.controller.remoteSub.reconcile({ force: true });
+    r2 = (await t.call<ClashBundle>('/clash/bundle')).data.remote_subscriptions.find((r) => r.node_id === n2.id)!;
+    assert.equal(r2.status, 'ready');
+
+    // 更换令牌：旧地址失效，节点令牌文件更新
+    bundle = (await t.call<ClashBundle>('/clash/remote-sub/rotate', { method: 'POST' })).data;
+    const newToken = /\/([A-Za-z0-9_-]{43})\/clash\.yaml$/.exec(bundle.remote_subscription_url)![1];
+    assert.notEqual(newToken, token);
+    assert.equal(ssh.files.get(n1.public_ip)!.get('/etc/noship-node/sub/token'), newToken);
+    assert.equal(ssh.files.get(n2.public_ip)!.get('/etc/noship-node/sub/token'), newToken);
+
+    // 节点 1 销毁：剩余节点的订阅不再包含它
+    await t.call(`/nodes/${n1.id}/scuttle`, { method: 'POST' });
+    await t.controller.remoteSub.reconcile();
+    const yaml2 = ssh.files.get(n2.public_ip)!.get('/etc/noship-node/sub/clash.yaml')!;
+    assert.ok(!yaml2.includes(`server: ${n1.public_ip}`));
+    assert.ok(yaml2.includes(`server: ${n2.public_ip}`));
+    bundle = (await t.call<ClashBundle>('/clash/bundle')).data;
+    assert.ok(bundle.remote_subscription_url.startsWith(`https://${n2.public_ip}:${port}/`));
+  } finally {
+    t.close();
+    fs.rmSync(t.tmpDir, { recursive: true, force: true });
+  }
+});

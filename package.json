@@ -1,0 +1,40 @@
+{
+  "name": "noship-desktop",
+  "productName": "No-Ship",
+  "version": "2.0.0",
+  "description": "No-Ship — zero-dependency TypeScript desktop client that orchestrates multi-cloud spot nodes and generates Clash Verge Rev / Mihomo configs. For learning and research only.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/icecoolr1/noship.git"
+  },
+  "homepage": "https://github.com/icecoolr1/noship#readme",
+  "bugs": {
+    "url": "https://github.com/icecoolr1/noship/issues"
+  },
+  "keywords": [
+    "spot-instance",
+    "clash",
+    "mihomo",
+    "typescript",
+    "aliyun",
+    "tencent-cloud",
+    "volcengine"
+  ],
+  "private": true,
+  "type": "module",
+  "main": "dist/main/index.js",
+  "bin": {
+    "noship": "bin/noship"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "check": "node ./scripts/build.mjs --check-only",
+    "start": "node ./scripts/build.mjs && node ./dist/main/index.js",
+    "test": "node ./scripts/build.mjs && node --test ./dist/tests/noship.test.js",
+    "pack:mac": "node ./scripts/build.mjs --release"
+  }
+}

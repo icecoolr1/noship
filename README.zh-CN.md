@@ -1,0 +1,181 @@
+# No-Ship（无舰）
+
+[English](README.md) | **简体中文**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform: macOS](https://img.shields.io/badge/verified-macOS-lightgrey.svg)](#平台支持)
+
+No-Ship（无舰）是一个**零 npm 依赖、纯 TypeScript** 的桌面客户端，用于编排**阿里云、腾讯云、火山引擎的竞价实例**，并把节点导出为 **Clash Verge Rev / Mihomo** 配置。自带菜单栏 / 托盘图标、CLI 和 AI Skill。
+
+> 名称致敬《沙丘》中的伊克西安无舰（No-Ship）：在折叠空间中穿行而不被察觉的飞船。
+
+---
+
+## 免责声明
+
+**本项目仅用作交流学习与研究。**
+
+- **请勿用于任何商业行为。**
+- **请勿以任何方式违反任何国家或地区的法律法规**，包括你所在地以及你所操作服务器所在地的法律。了解并遵守相关法律是你自己的责任。
+- 拉起节点会在你自己的云账号中创建**真实、计费**的资源。因使用本软件产生的费用、账号封禁、数据丢失或其他任何后果，作者与贡献者概不负责。
+- 本软件按「现状」提供，不附带任何形式的担保，详见 [LICENSE](LICENSE)。
+
+---
+
+## 功能特性
+
+- **纯 TypeScript，零 npm 依赖。** 云 API 签名、ACME、ECDSA / Ed25519、AES-GCM、二维码渲染和本地 HTTP 服务全部基于 Node.js 标准库实现，SSH 调用系统 `ssh`。
+- **三大云厂商。** 阿里云（ECS）、腾讯云（CVM）、火山引擎（ECS）：凭证校验与余额查询、实时地域、实时机型与竞价价格 / 库存、下单、状态同步、释放。
+- **客户端直连。** 生成的配置直接指向云主机公网 IP，本机不转发流量。
+- **协议。** VLESS + Reality、Hysteria 2、TUIC v5、Shadowsocks-2022（节点端使用 sing-box）。
+- **竞价回收感知。** 看门狗周期巡检实例状态，发现被回收后可在同地域自动补齐新节点。
+- **费用保护。** 单节点 TTL 与预算上限，云端定时释放（阿里云 / 腾讯云），实例内超时关机兜底。
+- **加密金库（No-Chamber）。** 云 AK/SK、节点 SSH 私钥、协议密钥各自使用 AES-256-GCM 信封加密；密钥加密密钥由硬件标识加本机种子经 HKDF-SHA256 派生。节点销毁时内存清零、磁盘文件多遍覆写。节点公网 IP 按产品决策明文保存。
+- **HTTPS 远程订阅。** 每台运行中的竞价节点可用为自己公网 IP 申请的 Let's Encrypt 证书（ACME `http-01`，`shortlived` 配置）自托管 Mihomo YAML，手机在任意网络都能导入并更新订阅。也支持单节点分享链接和 90 秒一次性局域网订阅。
+- **三种使用方式：** 桌面 UI（深色 / 浅色 / 跟随系统）、`noship` CLI、位于 `.codebuddy/skills/noship/SKILL.md` 的 AI Skill。
+
+## 平台支持
+
+| 平台 | 状态 |
+| --- | --- |
+| macOS（Apple Silicon） | **已验证。** 原生菜单栏应用 + 窗口，提供 release 压缩包。 |
+| Windows | 代码中有对应分支，但**未验证**，不提供 release。 |
+| Linux | 代码中有对应分支，但**未验证**，不提供 release。 |
+
+仅阿里云用真实账号验证过（余额、价格、下单、释放、含真实 Let's Encrypt 证书的远程订阅）。腾讯云与火山引擎按官方文档实现，并由 `tests/fakeCloud.ts` 模拟器覆盖，请视为**实验性**。Hysteria 2 / TUIC 节点部署，以及在真实手机客户端上导入远程订阅，也尚未端到端验证。
+
+## 环境要求
+
+- Node.js **22.13 及以上**（在 24 上开发和测试）。
+- 构建或运行原生应用需要 macOS；需要系统自带的 `ssh` 命令（用于部署和管理节点）。
+- 带 AccessKey 的云账号。建议使用**子账号**，权限包括：ECS/CVM 实例与镜像读写、VPC / 子网 / 安全组读写、账单余额只读（可选，无此权限时余额显示「—」）。
+- 竞价节点需能访问 GitHub（下载 sing-box）。远程订阅需要节点 TCP 80 端口可从公网访问；中国内地地域如未备案，80 端口可能被云厂商拦截。
+
+## 安装
+
+### 方式一：macOS release 压缩包
+
+1. 从 [Releases](https://github.com/icecoolr1/noship/releases) 下载 `No-Ship-<版本>-macos-arm64.zip` 并解压。
+2. 安装 Node.js 22.13+（例如 `brew install node`）。应用会依次在 `$NOSHIP_NODE`、`/opt/homebrew/bin`、`/usr/local/bin` 以及登录 shell 的 `PATH` 中查找 `node`。
+3. 应用仅做 **ad-hoc 签名，未公证**。请移到 `/Applications`，首次启动时右键 →「打开」，或执行：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/No-Ship.app
+   ```
+
+应用数据（加密金库）保存在 `~/Library/Application Support/No-Ship`，可用环境变量 `NOSHIP_DATA_DIR` 覆盖。
+
+### 方式二：从源码构建
+
+```bash
+git clone https://github.com/icecoolr1/noship.git
+cd noship
+npm test              # 编译、生成 dist/mac/No-Ship.app、运行测试
+open dist/mac/No-Ship.app
+
+# 或仅运行本地服务，访问 http://127.0.0.1:17788
+npm start
+
+# 在 dist/release/ 下生成可分发压缩包
+npm run pack:mac
+```
+
+开发构建的金库位于 `<仓库>/.noship-chamber`（已被 git 忽略），且应用内记录了本机 `node` 的绝对路径，不可移植；需要可分发的应用请用 `npm run pack:mac`。
+
+## 使用
+
+### 桌面应用
+
+1. **凭证**：录入 AccessKey。保存前会先调用云 API 校验（查询余额），校验失败不会保存。
+2. **任务**：选择云厂商、凭证、地域、机型（实时列表，或任意自定义机型 ID）、协议、数量、存活时长和预算后拉起。拉起会**创建计费实例**。
+3. **订阅**：复制 Clash Verge Rev 导入链接、远程订阅地址、单节点分享链接，或扫码。
+4. 关闭窗口会驻留托盘；托盘菜单可查看实时费率、常用操作和「全局紧急自沉」。
+
+### CLI
+
+```bash
+./bin/noship status
+./bin/noship cred add --provider aliyun --ak <ACCESS_KEY> --sk <SECRET_KEY> --alias "我的账号"
+./bin/noship cred balance <CRED_ID>
+./bin/noship regions --provider tencent --refresh
+./bin/noship types --provider aliyun --region cn-hongkong
+./bin/noship types --provider aliyun --region cn-hongkong --type ecs.c8i.4xlarge
+
+# 会创建真实计费实例。不传 --type 时选最便宜的有库存机型。
+./bin/noship up --provider aliyun --region cn-hongkong --count 1 \
+  --type ecs.c7.large --protocol vless-reality --ttl 7200 --budget 5
+
+./bin/noship tasks
+./bin/noship clash                 # Verge 导入链接
+./bin/noship clash --remote        # 远程订阅地址与各节点状态（--remote-sync 立即同步）
+./bin/noship clash --links         # 单节点分享链接
+./bin/noship clash --mobile-qr     # 一次性局域网订阅（90 秒）
+./bin/noship billing
+
+./bin/noship down <NODE_ID>           # 释放实例并擦除密钥
+./bin/noship down <NODE_ID> --force   # 云端释放失败时仅从本地移除
+./bin/noship down --all
+```
+
+CLI 需要连接正在运行的桌面应用，请先启动应用。release 压缩包内置了 CLI：`No-Ship.app/Contents/Resources/app/cli/index.js`（用 `node` 运行）。
+
+### 本地 API
+
+应用监听 `127.0.0.1:17788`（可用 `NOSHIP_ADDR` 修改），仅绑定回环地址。主要接口：
+
+```text
+GET  /api/v1/cloud/regions?provider=aliyun|tencent|volcengine[&credential_id=..][&refresh=1]
+GET  /api/v1/cloud/instance-types?provider=..[&credential_id=..][&region=..][&custom=<机型>][&refresh=1]
+POST /api/v1/credentials/:id/balance
+POST /api/v1/nodes/spot                    # 创建真实实例
+POST /api/v1/nodes/:id/scuttle[?force=1]
+GET  /api/v1/clash/bundle
+POST /api/v1/clash/remote-sub/sync
+POST /api/v1/clash/remote-sub/rotate       # 更换订阅令牌，旧地址立即失效
+POST /api/v1/clash/mobile-token            # 一次性局域网订阅
+```
+
+完整设计见 [`docs/product-and-architecture.md`](docs/product-and-architecture.md)。
+
+## 远程订阅的工作方式
+
+竞价节点进入 `running` 后，应用会在云安全组放行 80 端口（仅用于 ACME 验证）和一个订阅端口，通过 SSH 安装一个仅用 `python3` 标准库的 HTTPS 服务，经 ACME `http-01` 为节点公网 IP 申请 Let's Encrypt 证书，并把最新 Mihomo YAML 推送到每个节点。订阅地址形如 `https://<节点IP>:<端口>/<令牌>/clash.yaml`，令牌错误返回 404。证书剩余不足 4 天时自动续期。ACME 失败 30 分钟后重试（避免触发 Let's Encrypt 限流），其他失败 15 秒后重试。令牌与 ACME 账户私钥保存在加密金库中，证书私钥只存在于节点上。测试时可设置 `NOSHIP_ACME_DIRECTORY` 改用 Let's Encrypt staging。
+
+## 安全说明
+
+- 密钥绝不以明文落盘；UI、CLI 与 API 响应只显示脱敏值（如 `LTAI****9988`），错误信息会抹除 AK/SK。
+- 金库密钥由机器标识派生，金库文件无法在另一台机器上解密。
+- 界面显示的费用只是**估算**（竞价单价 × 运行时长），不含流量，以云厂商账单为准。请务必在云控制台确认没有遗留的运行实例。
+- 请勿提交或分享 `.noship-chamber/` 与 `~/Library/Application Support/No-Ship`。
+
+## 目录结构
+
+```text
+bin/noship                 CLI 入口
+docs/                      产品与架构说明
+scripts/                   build.mjs（TS 转 JS、macOS 应用包、release）、icon.mjs
+src/shared/                共享领域类型
+src/main/                  主进程：加密、金库、云驱动、部署、Clash、ACME、
+                           远程订阅、计费看门狗、托盘、本地服务
+src/renderer/              UI（HTML / CSS / TypeScript，本地 SVG 二维码）
+src/cli/                   CLI 实现
+tests/                     使用模拟云与模拟 ACME 服务的端到端测试
+.codebuddy/skills/noship/  AI Skill 定义
+```
+
+## 开发
+
+```bash
+npm run check   # 仅语法检查
+npm test        # 构建并运行测试（node:test）
+```
+
+测试使用模拟的云 API 与 ACME 服务，不会访问真实云厂商，也不会产生费用。
+
+## 更新日志
+
+见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+
+## 许可证
+
+[MIT](LICENSE)。使用同时受上文[免责声明](#免责声明)约束。

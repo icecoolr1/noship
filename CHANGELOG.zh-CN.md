@@ -1,0 +1,36 @@
+# 更新日志
+
+[English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
+
+本文件记录项目所有值得注意的变更。
+
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-06
+
+首个公开版本。仅支持 macOS（Apple Silicon）；Windows 与 Linux 未验证。
+
+### 新增
+
+- 纯 TypeScript、零 npm 依赖的桌面客户端：原生 macOS 菜单栏应用（WKWebView 窗口）、监听 `127.0.0.1:17788` 的本地 HTTP 服务、CLI（`bin/noship`）和 AI Skill。
+- 阿里云、腾讯云、火山引擎驱动：凭证校验与余额查询、实时地域、实时机型与竞价价格 / 库存、下单、状态同步、释放、安全组端口放行。
+- 协议：通过 sing-box 支持 VLESS + Reality、Hysteria 2、TUIC v5、Shadowsocks-2022。
+- 竞价回收感知与可选的自动补齐，单节点 TTL 与预算上限，云端定时释放，实例内超时关机兜底。
+- No-Chamber 加密金库：逐条 AES-256-GCM 信封加密，由硬件标识与本机种子经 HKDF-SHA256 派生密钥，销毁时清零并多遍覆写。
+- Clash Verge Rev / Mihomo 输出：本机订阅（令牌跨重启保持不变）、单节点分享链接、一次性局域网订阅。
+- 每台竞价节点自托管的 HTTPS 远程订阅：内置 ACME 客户端（RFC 8555 / 8738，`http-01`）为节点公网 IP 申请 Let's Encrypt 证书，自动续期；本机无法直连 Let's Encrypt 时，自动改由节点转发已签名的 ACME 请求。
+- 深色 / 浅色 / 跟随系统主题 UI，任务大盘、订阅与账单视图。
+- `npm run pack:mac` 构建可分发的、ad-hoc 签名的 macOS 应用及 zip 压缩包（`dist/release/`）。应用在启动时查找 `node`，金库保存在 `~/Library/Application Support/No-Ship`。
+- MIT 许可证，中英文 README 与更新日志。
+
+### 已知限制
+
+- 腾讯云与火山引擎仅由模拟器覆盖，未用真实账号验证。
+- Hysteria 2 / TUIC 部署，以及在真实手机客户端导入远程订阅，尚未端到端验证。
+- macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
+- 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
+
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/icecoolr1/noship/releases/tag/v2.0.0
