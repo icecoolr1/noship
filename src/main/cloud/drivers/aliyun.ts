@@ -3,6 +3,7 @@ import { CloudApiError, isAuthError, isNotFoundError, isPermissionError, type Cl
 import {
   b64,
   cheapestLatest,
+  collectMetrics,
   discount,
   isDuplicateError,
   isoUtcSeconds,
@@ -13,6 +14,7 @@ import {
   sleep,
   sortQuotes,
   type CloudDriver,
+  type InstanceMetrics,
   type InstanceState,
   type NetworkCache,
   type PortRule,
@@ -350,5 +352,33 @@ export const aliyunDriver: CloudDriver = {
         /* 规则清理失败不影响实例释放 */
       }
     }
+  },
+
+  async metrics(api, _region, instanceId): Promise<InstanceMetrics> {
+    // CloudMonitor 数据集中存放，任一地域入口均可查询
+    const query = async (metric: string, mode: 'last' | 'max'): Promise<number | null> => {
+      const data = await api.aliyun(CMS, CMS_V, 'DescribeMetricLast', {
+        Namespace: 'acs_ecs_dashboard',
+        MetricName: metric,
+        Dimensions: JSON.stringify([{ instanceId }]),
+        Period: '60',
+      });
+      let points: Array<Record<string, unknown>> = [];
+      try {
+        const raw = typeof data?.Datapoints === 'string' ? JSON.parse(data.Datapoints) : data?.Datapoints;
+        points = Array.isArray(raw) ? raw : [];
+      } catch {
+        points = [];
+      }
+      const values = points.map((p) => num(p.Average ?? p.Value)).filter((v): v is number => v !== null);
+      if (!values.length) return null;
+      // 磁盘按挂载点各一个数据点，取使用率最高的
+      return mode === 'max' ? Math.max(...values) : values[values.length - 1];
+    };
+    return collectMetrics({
+      cpu: () => query('CPUUtilization', 'last'),
+      mem: () => query('memory_usedutilization', 'last'),
+      disk: () => query('diskusage_utilization', 'max'),
+    });
   },
 };

@@ -18,6 +18,7 @@ import { BillingAndHealthManager } from './billing/manager.js';
 import { VergeGenerator } from './clash/verge.js';
 import { CloudOrchestrator, validateInstanceType, type CloudCreds, type PortRule } from './cloud/orchestrator.js';
 import { ChamberEngine, generateUUIDv4 } from './crypto/chamber.js';
+import { NodeMetricsCollector, parseSshMetrics, SSH_METRICS_SCRIPT } from './metrics/collector.js';
 import { probeTcp, systemSshRunner, type SshRunner, type TcpProber } from './net/remote.js';
 import { NodeProvisioner } from './provisioner/provisioner.js';
 import { RemoteSubscriptionManager } from './subscription/remoteSub.js';
@@ -95,6 +96,7 @@ export class NavigatorDesktopController {
   readonly billing: BillingAndHealthManager;
   readonly tray: SystemTrayManager;
   readonly remoteSub: RemoteSubscriptionManager;
+  readonly metrics: NodeMetricsCollector;
   private readonly rendererDir: string;
   private readonly probe: TcpProber;
   private readonly scuttleRetryAt = new Map<string, number>();
@@ -134,6 +136,28 @@ export class NavigatorDesktopController {
       directoryUrl: opts.acmeDirectory,
       notify: (msg) => this.tray.pushNotification(msg),
     });
+    this.metrics = new NodeMetricsCollector({
+      listNodes: () => this.vault.listRawNodeRecords(),
+      cloudMetrics: async (node) => {
+        if (!node.credential_id || !this.vault.hasCredential(node.credential_id) || !node.cloud_instance_id) {
+          throw new Error('节点缺少可用的云凭证，无法读取云监控');
+        }
+        return this.withCreds(node.credential_id, (creds) => this.cloud.metrics(creds, node.region, node.cloud_instance_id));
+      },
+      sshMetrics: async (node) => {
+        const sealed = this.vault.getSealedNodeSshKey(node.id);
+        if (!sealed) throw new Error('节点缺少 SSH 密钥，无法采集');
+        const r = await this.provisioner.runOnNode(
+          { host: node.public_ip, port: node.ssh_port, user: node.ssh_user },
+          sealed,
+          node.id,
+          SSH_METRICS_SCRIPT,
+          30000
+        );
+        if (r.code !== 0) throw new Error(`SSH 采集失败 (exit ${r.code}): ${r.stderr.trim().split('\n').slice(-1)[0] ?? ''}`.slice(0, 300));
+        return parseSshMetrics(r.stdout);
+      },
+    });
     this.clash.setRemoteSource(() => {
       const list = this.remoteSub.list();
       return { list, primary: this.remoteSub.primaryUrl(list) };
@@ -141,12 +165,14 @@ export class NavigatorDesktopController {
     if (opts.startWatchdog !== false) {
       this.billing.startWatchdog();
       this.remoteSub.start();
+      this.metrics.start();
     }
   }
 
   close(): void {
     this.billing.stopWatchdog();
     this.remoteSub.stop();
+    this.metrics.stop();
     this.clash.close();
     this.engine.close();
   }
@@ -678,7 +704,7 @@ export class NavigatorDesktopController {
           const creds = this.vault.listCredentials();
           sendJSON(res, 200, {
             name: 'No-Ship Desktop Client (Pure TypeScript)',
-            version: '0.2.1',
+            version: '0.3.0',
             runtime: `Node.js ${process.version} / TypeScript`,
             platform: this.tray.getPlatform(),
             chamber_status: 'SEALED_ZERO_PLAINTEXT',
@@ -847,6 +873,17 @@ export class NavigatorDesktopController {
           const force = parsedUrl.searchParams.get('force') === '1';
           const audit = await this.scuttleSingleNode(nodeId, force ? '用户强制从本地移除节点' : '用户手动销毁节点', { force });
           sendJSON(res, 200, { scuttled: true, node_id: nodeId, key_shredded: true, cloud_cascaded: audit.cloud_cascaded, cloud_error: audit.cloud_error });
+          return;
+        }
+
+        if (pathname === '/api/v1/metrics' && req.method === 'GET') {
+          sendJSON(res, 200, this.metrics.snapshot());
+          return;
+        }
+
+        if (pathname === '/api/v1/metrics/refresh' && req.method === 'POST') {
+          await this.metrics.sampleAll();
+          sendJSON(res, 200, this.metrics.snapshot());
           return;
         }
 

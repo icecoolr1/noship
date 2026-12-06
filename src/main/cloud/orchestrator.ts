@@ -7,12 +7,12 @@ import type {
 } from '../../shared/models.js';
 import { aliyunDriver } from './drivers/aliyun.js';
 import { tencentDriver } from './drivers/tencent.js';
-import type { CloudDriver, ExtendSpec, InstanceState, LaunchedInstance, LaunchSpec, NetworkCache, PortRule, TerminateSpec } from './drivers/types.js';
+import type { CloudDriver, ExtendSpec, InstanceMetrics, InstanceState, LaunchedInstance, LaunchSpec, NetworkCache, PortRule, TerminateSpec } from './drivers/types.js';
 import { volcengineDriver } from './drivers/volcengine.js';
 import { CloudApi, CloudApiError, isAuthError, scrubSecrets, type FetchLike } from './http.js';
 import { builtinRegions, fetchLiveRegions } from './regions.js';
 
-export type { ExtendSpec, InstanceState, LaunchedInstance, LaunchSpec, PortRule, TerminateSpec } from './drivers/types.js';
+export type { ExtendSpec, InstanceMetrics, InstanceState, LaunchedInstance, LaunchSpec, PortRule, TerminateSpec } from './drivers/types.js';
 
 const REGION_CACHE_TTL_MS = 10 * 60 * 1000;
 const TYPE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -274,6 +274,16 @@ export class CloudOrchestrator {
     const api = this.api(creds.ak, creds.sk);
     try {
       await this.driver(creds.provider).openPorts(api, region, securityGroupId, ports);
+    } catch (err) {
+      throw new Error(api.scrub((err as Error).message));
+    }
+  }
+
+  /** 云监控读取实例最近的 CPU / 内存 / 磁盘使用率 */
+  async metrics(creds: CloudCreds, region: string, instanceId: string): Promise<InstanceMetrics> {
+    const api = this.api(creds.ak, creds.sk);
+    try {
+      return await this.driver(creds.provider).metrics(api, region, instanceId);
     } catch (err) {
       throw new Error(api.scrub((err as Error).message));
     }

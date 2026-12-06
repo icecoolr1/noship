@@ -54,6 +54,15 @@ export interface TerminateSpec {
 /** 网络资源缓存 (VPC / 交换机 / 安全组)，同一凭证 + 地域 + 可用区复用 */
 export type NetworkCache = Map<string, { vpcId: string; subnetId: string; securityGroupId: string }>;
 
+/** 实例资源使用率 (百分比 0-100)，云监控没有数据 (例如未安装监控 agent) 时为 null */
+export interface InstanceMetrics {
+  cpu_pct: number | null;
+  mem_pct: number | null;
+  disk_pct: number | null;
+  /** 部分指标取数失败的原因 (如无监控读权限) */
+  note?: string;
+}
+
 export interface CloudDriver {
   queryBalance(api: CloudApi): Promise<{ balance: number; currency: string }>;
   /** 轻量只读调用，用于余额无权限时确认 AK/SK 有效 */
@@ -69,9 +78,35 @@ export interface CloudDriver {
   installMonitorAgent?(api: CloudApi, region: string, instanceId: string): Promise<void>;
   /** 安全组放行入站端口 (幂等，规则已存在视为成功) */
   openPorts(api: CloudApi, region: string, securityGroupId: string, ports: PortRule[]): Promise<void>;
+  /** 云监控读取实例最近的 CPU / 内存 / 磁盘使用率 (只读) */
+  metrics(api: CloudApi, region: string, instanceId: string): Promise<InstanceMetrics>;
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** 并发取三项指标：全部失败则抛出首个错误；部分失败只记录原因，其余照常返回 */
+export async function collectMetrics(fetchers: {
+  cpu: () => Promise<number | null>;
+  mem: () => Promise<number | null>;
+  disk: () => Promise<number | null>;
+}): Promise<InstanceMetrics> {
+  const [cpu, mem, disk] = await Promise.allSettled([fetchers.cpu(), fetchers.mem(), fetchers.disk()]);
+  const failed = [cpu, mem, disk].filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed.length === 3) throw failed[0].reason;
+  const val = (r: PromiseSettledResult<number | null>): number | null => (r.status === 'fulfilled' ? pct(r.value) : null);
+  return {
+    cpu_pct: val(cpu),
+    mem_pct: val(mem),
+    disk_pct: val(disk),
+    note: failed.length ? String((failed[0].reason as Error)?.message ?? failed[0].reason).slice(0, 200) : undefined,
+  };
+}
+
+/** 限制到 0-100 并保留一位小数 */
+export function pct(v: number | null): number | null {
+  if (v === null || !Number.isFinite(v)) return null;
+  return Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
+}
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
