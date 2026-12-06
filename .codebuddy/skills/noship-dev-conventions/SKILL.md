@@ -33,7 +33,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 - 提交内容中不得出现：AK/SK、token（如 `ghp_…`）、私钥、节点公网 IP、本机绝对路径（如 `/Users/<用户名>/…`）、`.noship-chamber/` 或其中文件。用 `git diff --cached` 复核。
 - 作者信息使用本仓库的本地 git 配置（`icecoolr1 <qq987286912@163.com>`），不要使用公司或其他邮箱。
 - 不要改写已推送的历史（不 force push），除非用户明确要求。
-- fix / feat 的提交必须在功能分支上，见第 2 节；提交前用 `git branch --show-current` 确认当前不在 `main`。
+- fix / feat 的提交必须在功能分支上，见第 2 节；提交前用 `git branch --show-current` 确认当前不在 `main`。docs / chore 等其他类型可直接在 `main` 提交。
 
 ## 2. 分支与合入：fix / feat 禁止直接进 main
 
@@ -44,7 +44,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 - 开发完成后只推送该分支（`git push -u origin <分支名>`），并创建 pull request（英文）：标题与提交描述对应，正文写明 `Closes #<编号>`、改动说明与验证方式。创建 PR 同样需要 token。
 - 合入由用户（人类）在 GitHub 上完成。AI 在 PR 创建后停止，告知用户 PR 链接并等待；用户确认已合入后，才继续第 4 节的发版步骤。
 - 禁止对 `main` 使用 force push，也不要绕过 PR 直接 `git push origin main` 来合入 fix / feat。
-- 其他类型（`docs`、`chore`、`refactor`、`test` 等）不受此限制，仅当用户明确要求时才可直接提交到 `main`；拿不准时同样走分支加 PR。
+- 其他类型（`docs`、`chore`、`ci`、`style`、`refactor`、`perf`、`test`、`build` 等，不含带感叹号或 `BREAKING CHANGE` 的）不受此限制：**不需要新建分支、不需要 PR、不需要 issue**，可以直接在 `main` 上提交并推送（`git push origin main`，仍禁止 force push）。纯文档、skill 说明、配置整理这类改动尤其如此。
 
 ## 3. fix / feat 必须先有 GitHub issue
 
