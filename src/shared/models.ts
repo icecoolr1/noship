@@ -243,6 +243,12 @@ export interface ScuttleAuditEvent {
   scuttled_at: string;
 }
 
+export interface ScuttleAuditPage {
+  /** 匹配搜索条件的总数（不是本页条数） */
+  total: number;
+  items: ScuttleAuditEvent[];
+}
+
 export interface BillingDashboardSummary {
   total_active_nodes: number;
   active_spot_nodes: number;
@@ -253,7 +259,10 @@ export interface BillingDashboardSummary {
   active_accrued_cost_cny: number;
   historical_scuttled_cny: number;
   providers: ProviderCostSummary[];
+  /** 仅最近 N 条；完整历史请用 GET /billing/audits 分页获取 */
   recent_scuttle_audits: ScuttleAuditEvent[];
+  /** 审计记录总数，前端据此判断是否需要重新拉取列表 */
+  scuttle_audit_total: number;
 }
 
 export interface CreateSpotNodesPayload {

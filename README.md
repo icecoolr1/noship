@@ -200,6 +200,7 @@ GET  /api/v1/cloud/instance-types?provider=..[&credential_id=..][&region=..][&cu
 POST /api/v1/credentials/:id/balance
 POST /api/v1/nodes/spot                    # creates real instances
 POST /api/v1/nodes/:id/scuttle[?force=1]
+GET  /api/v1/billing/audits?q=<text>&offset=0&limit=20   # paged / searchable scuttle audit log
 GET  /api/v1/clash/bundle
 POST /api/v1/clash/remote-sub/sync
 POST /api/v1/clash/remote-sub/rotate       # new subscription token; the old URL stops working

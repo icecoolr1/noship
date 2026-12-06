@@ -200,6 +200,7 @@ GET  /api/v1/cloud/instance-types?provider=..[&credential_id=..][&region=..][&cu
 POST /api/v1/credentials/:id/balance
 POST /api/v1/nodes/spot                    # 创建真实实例
 POST /api/v1/nodes/:id/scuttle[?force=1]
+GET  /api/v1/billing/audits?q=<关键词>&offset=0&limit=20   # 分页 / 可搜索的销毁审计
 GET  /api/v1/clash/bundle
 POST /api/v1/clash/remote-sub/sync
 POST /api/v1/clash/remote-sub/rotate       # 更换订阅令牌，旧地址立即失效

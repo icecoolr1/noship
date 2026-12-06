@@ -18,6 +18,8 @@ const TICK_MS = 5000;
 const SYNC_FAST_MS = 10_000;
 const SYNC_SLOW_MS = 30_000;
 const LATENCY_MS = 30_000;
+/** summary 中携带的最近审计条数；完整历史走 /billing/audits 分页 */
+const RECENT_AUDIT_LIMIT = 20;
 
 /**
  * BillingAndHealthManager：账单汇总 (基于云厂商实时单价估算) 与看门狗
@@ -116,7 +118,8 @@ export class BillingAndHealthManager {
       active_accrued_cost_cny: activeAccrued,
       historical_scuttled_cny: historicalScuttledCny,
       providers: [provMap.aliyun, provMap.tencent, provMap.volcengine],
-      recent_scuttle_audits: audits,
+      recent_scuttle_audits: audits.slice(0, RECENT_AUDIT_LIMIT),
+      scuttle_audit_total: audits.length,
     };
   }
 

@@ -26,7 +26,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 - 破坏性变更：在类型（或范围）后紧跟半角感叹号，或在脚注写 `BREAKING CHANGE: <说明>`（必须大写）。
 - 一个提交只表达一种类型；改动涉及多种类型时拆成多个提交。
 - 范围用名词，对应代码模块，例如：`vault`、`cloud`、`acme`、`subscription`、`clash`、`renderer`、`cli`、`tray`、`build`、`docs`。
-- 描述简短、祈使语气、不加句号。中文或英文均可，同一个提交内保持一致。
+- 描述简短、祈使语气、不加句号。**提交信息（描述、正文、脚注）一律使用英文**，不使用中文。例：`fix(vault): handle empty credential file`。
 
 ### 提交前检查
 - 运行 `npm test`，必须全部通过。
@@ -41,7 +41,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 
 - 分支从最新的 `main` 切出，命名为 `fix/<issue编号>-<简述>` 或 `feat/<issue编号>-<简述>`，简述用小写英文和连字符，例如 `fix/1-cred-cli-hint`。
 - 一个分支只对应一个 issue；改动涉及多个 issue 时拆成多个分支。
-- 开发完成后只推送该分支（`git push -u origin <分支名>`），并创建 pull request：标题与提交描述对应，正文写明 `Closes #<编号>`、改动说明与验证方式。创建 PR 同样需要 token。
+- 开发完成后只推送该分支（`git push -u origin <分支名>`），并创建 pull request（英文）：标题与提交描述对应，正文写明 `Closes #<编号>`、改动说明与验证方式。创建 PR 同样需要 token。
 - 合入由用户（人类）在 GitHub 上完成。AI 在 PR 创建后停止，告知用户 PR 链接并等待；用户确认已合入后，才继续第 4 节的发版步骤。
 - 禁止对 `main` 使用 force push，也不要绕过 PR 直接 `git push origin main` 来合入 fix / feat。
 - 其他类型（`docs`、`chore`、`refactor`、`test` 等）不受此限制，仅当用户明确要求时才可直接提交到 `main`；拿不准时同样走分支加 PR。
@@ -50,6 +50,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 
 只要提交类型是 `fix` 或 `feat`（包括带感叹号标记破坏性变更的），**先**在 https://github.com/icecoolr1/noship/issues 创建 issue，再提交代码。
 
+- **issue 的标题与正文一律使用英文**，不使用中文（pull request 的标题与正文同样使用英文）。
 - `fix` 的 issue 说明 bug：现象、复现步骤、期望行为、实际行为、环境（macOS 版本、Node 版本、No-Ship 版本、云厂商 / 地域，如相关）、必要的日志（先去掉密钥和 IP）。标签 `bug`。
 - `feat` 的 issue 说明功能：背景 / 动机、方案、验收标准、不在范围内的内容。标签 `enhancement`。
 - 提交的脚注用 `Closes #<编号>` 关联（只是相关、不应自动关闭时用 `Refs #<编号>`）。
@@ -86,7 +87,7 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 版本号与 CHANGELOG 的改动放在同一个功能分支里随 PR 一起合入，不单独直推 `main`。
 
 在功能分支上（合入前）：
-1. 在 `package.json` 修改 `version`；同步修改 `src/main/server.ts` 中状态接口的版本字符串（形如 `0.0.1-ixian`）。
+1. 在 `package.json` 修改 `version`；同步修改 `src/main/server.ts` 中状态接口的版本字符串（形如 `0.0.2`，与 `package.json` 一致，不加后缀）。
 2. 更新 `CHANGELOG.md` 与 `CHANGELOG.zh-CN.md`：把 `[Unreleased]` 内容归入新版本小节（Added / Changed / Fixed / Removed，写明对应 issue 编号），更新底部对比链接。
 3. 运行 `npm test`，全部通过。
 4. 提交发版提交：`chore(release): v<版本>`，与功能提交一起推送分支并创建 PR，由人类合入。

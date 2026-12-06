@@ -619,7 +619,7 @@ export class NavigatorDesktopController {
           const creds = this.vault.listCredentials();
           sendJSON(res, 200, {
             name: 'No-Ship Desktop Client (Pure TypeScript)',
-            version: '0.1.0-ixian',
+            version: '0.1.0',
             runtime: `Node.js ${process.version} / TypeScript`,
             platform: this.tray.getPlatform(),
             chamber_status: 'SEALED_ZERO_PLAINTEXT',
@@ -834,6 +834,16 @@ export class NavigatorDesktopController {
 
         if (pathname === '/api/v1/billing/summary' && req.method === 'GET') {
           sendJSON(res, 200, this.billing.buildSummary());
+          return;
+        }
+
+        if (pathname === '/api/v1/billing/audits' && req.method === 'GET') {
+          const q = parsedUrl.searchParams.get('q') || '';
+          const rawOffset = Math.floor(Number(parsedUrl.searchParams.get('offset')));
+          const rawLimit = Math.floor(Number(parsedUrl.searchParams.get('limit')));
+          const offset = rawOffset >= 0 ? rawOffset : 0;
+          const limit = rawLimit >= 1 ? Math.min(100, rawLimit) : 20;
+          sendJSON(res, 200, this.vault.queryScuttleAudits(q.slice(0, 100), offset, limit));
           return;
         }
 
