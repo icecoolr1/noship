@@ -150,7 +150,7 @@ open dist/mac/No-Ship.app     # macOS
 | | 阿里云（ECS / VPC / BSS） | 腾讯云（CVM / VPC / Billing） | 火山引擎（ECS / VPC / Billing） |
 | --- | --- | --- | --- |
 | **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
-| **监控**（可选；竞价节点的 CPU / 内存 / 磁盘） | `QueryMetricLast`（云监控） | `GetMonitorData`（Monitor） | `GetMetricData`（VolcObserve） |
+| **监控**（可选；竞价节点的 CPU / 内存 / 磁盘） | `DescribeMetricLast`（云监控；RAM 权限点名为 `cms:QueryMetricLast`） | `GetMonitorData`（Monitor） | `GetMetricData`（VolcObserve） |
 | **写**（拉起与释放） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
 
 说明：

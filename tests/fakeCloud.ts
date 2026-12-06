@@ -82,7 +82,7 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
       case 'QueryAccountBalance':
         if (opts.noBillingAks?.includes(ak)) return err('NotAuthorized', 'You are not authorized to do this action.');
         return json({ Code: '200', Success: true, Data: { AvailableAmount: '1234.56', Currency: 'CNY' } });
-      case 'QueryMetricLast': {
+      case 'DescribeMetricLast': {
         if (opts.noMonitorAks?.includes(ak)) return err('NoPermission', 'You are not authorized to query metrics.');
         if (opts.metricGaps?.includes(p.MetricName)) return json({ Code: '200', Datapoints: '[]' });
         const v = FAKE_METRIC_VALUES[p.MetricName];

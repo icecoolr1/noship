@@ -12,7 +12,7 @@
 
 ### 新增
 
-- 新增「监控」页和 `noship metrics [--refresh]`，展示每个节点的 CPU、内存、磁盘使用率及短期历史（最近 60 次，每分钟一次）。竞价节点读取云厂商监控 API（阿里云云监控 `QueryMetricLast`、腾讯云 Monitor `GetMonitorData`、火山引擎 VolcObserve `GetMetricData`）；常态节点没有云凭证，通过 SSH 采集。取不到的指标显示「无数据」。新增 HTTP 接口：`GET /api/v1/metrics`、`POST /api/v1/metrics/refresh`。监控读权限为可选，见 README 的「所需的云 API 权限」。腾讯云和火山引擎的监控调用目前只有模拟器测试（[#6](https://github.com/icecoolr1/noship/issues/6)）。
+- 新增「监控」页和 `noship metrics [--refresh]`，展示每个节点的 CPU、内存、磁盘使用率及短期历史（最近 60 次，每分钟一次）。竞价节点读取云厂商监控 API（阿里云云监控 `DescribeMetricLast`、腾讯云 Monitor `GetMonitorData`、火山引擎 VolcObserve `GetMetricData`）；常态节点没有云凭证，通过 SSH 采集。取不到的指标显示「无数据」。新增 HTTP 接口：`GET /api/v1/metrics`、`POST /api/v1/metrics/refresh`。监控读权限为可选，见 README 的「所需的云 API 权限」。腾讯云和火山引擎的监控调用目前只有模拟器测试（[#6](https://github.com/icecoolr1/noship/issues/6)）。
 
 ## [0.1.0] - 2026-12-06
 

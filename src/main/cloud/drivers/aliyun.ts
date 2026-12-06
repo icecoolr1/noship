@@ -344,7 +344,7 @@ export const aliyunDriver: CloudDriver = {
   async metrics(api, _region, instanceId): Promise<InstanceMetrics> {
     // CloudMonitor 数据集中存放，任一地域入口均可查询
     const query = async (metric: string, mode: 'last' | 'max'): Promise<number | null> => {
-      const data = await api.aliyun(CMS, CMS_V, 'QueryMetricLast', {
+      const data = await api.aliyun(CMS, CMS_V, 'DescribeMetricLast', {
         Namespace: 'acs_ecs_dashboard',
         MetricName: metric,
         Dimensions: JSON.stringify([{ instanceId }]),

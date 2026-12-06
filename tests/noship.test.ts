@@ -915,7 +915,7 @@ test('三云监控驱动：CPU / 内存 / 磁盘使用率、无数据为 null、
     assert.equal(m.disk_pct, 55, `${c.provider} disk (多挂载点取最高 / 最近值)`);
     assert.equal(m.note, undefined);
   }
-  const ali = cloud.calls.find((c) => c.action === 'QueryMetricLast')!;
+  const ali = cloud.calls.find((c) => c.action === 'DescribeMetricLast')!;
   assert.equal(ali.params.Namespace, 'acs_ecs_dashboard');
   assert.deepEqual(JSON.parse(ali.params.Dimensions), [{ instanceId: 'i-test0001' }]);
   const tx = cloud.calls.find((c) => c.action === 'GetMonitorData')!;
