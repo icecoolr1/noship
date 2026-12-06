@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+### Added
+
+- Spot nodes can be renewed: a duration select and a "Renew" button in the node card, `noship extend <NODE_ID> --hours N` and `POST /api/v1/nodes/:id/extend`. The on-instance poweroff timer, the cloud-side scheduled release (Alibaba Cloud / Tencent Cloud) and the local expiry are moved together; the local expiry changes only if the first two steps succeed. A node must be running, one renewal is 30 minutes to 7 days, and at most 30 days may remain afterwards. The budget cap is not raised ([#11](https://github.com/icecoolr1/noship/issues/11)).
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
@@ -50,7 +56,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icecoolr1/noship/compare/v0.0.3...v0.1.0
 [0.0.3]: https://github.com/icecoolr1/noship/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/icecoolr1/noship/compare/v0.0.1...v0.0.2
