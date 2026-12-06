@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+### 修复
+
+- 续期入口移到每张运行中竞价节点卡片的右上角，并改为带时长菜单（+1 小时到 +1 天）的按钮，不再是展开区里的原生下拉框。续期结果会显示在节点名称下方（成功为绿色，失败为红色并带原因），同时保留右下角通知（[#15](https://github.com/icecoolr1/noship/issues/15)）。
+
 ## [0.2.0] - 2026-12-06
 
 ### 新增
@@ -56,7 +62,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icecoolr1/noship/compare/v0.0.3...v0.1.0
 [0.0.3]: https://github.com/icecoolr1/noship/compare/v0.0.2...v0.0.3

@@ -66,8 +66,9 @@ interface AppState {
   /** 新建任务面板是否展开 */
   launchOpen: boolean;
   expandedNodeId: string;
-  extendSeconds: number;
+  renewMenuId: string;
   extendingId: string;
+  extendResult: { id: string; ok: boolean; msg: string } | null;
   confirmPanic: boolean;
   toasts: Array<{ id: number; msg: string; type: 'info' | 'error' }>;
   busy: boolean;
@@ -132,8 +133,9 @@ const state: AppState = {
   autoReplenish: true,
   launchOpen: true,
   expandedNodeId: '',
-  extendSeconds: 3600,
+  renewMenuId: '',
   extendingId: '',
+  extendResult: null,
   confirmPanic: false,
   toasts: [],
   busy: false,
@@ -155,14 +157,14 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 let toastSeq = 0;
-function toast(msg: string, type: 'info' | 'error' = 'info'): void {
+function toast(msg: string, type: 'info' | 'error' = 'info', ms = 0): void {
   const id = ++toastSeq;
   state.toasts = [...state.toasts.slice(-2), { id, msg, type }];
   renderApp();
   window.setTimeout(() => {
     state.toasts = state.toasts.filter((t) => t.id !== id);
     renderApp();
-  }, type === 'error' ? 6500 : 4200);
+  }, ms || (type === 'error' ? 6500 : 4200));
 }
 
 function esc(raw: unknown): string {
@@ -609,9 +611,13 @@ function renderTaskCard(n: NodePublicView): string {
     running: '',
   };
   const proto = PROTOCOLS.find((p) => p.id === n.protocol)?.label ?? n.protocol;
+  const renewable = n.mode === 'spot' && n.ttl_seconds > 0 && n.status === 'running';
+  const renewing = state.extendingId === n.id;
+  const result = state.extendResult?.id === n.id ? state.extendResult : null;
   const ttlPct = n.ttl_seconds > 0 ? Math.max(0, Math.min(100, (n.remaining_ttl_seconds / n.ttl_seconds) * 100)) : 100;
   return `
-    <article class="task ${warn ? 'is-warn' : ''} ${expanded ? 'is-open' : ''}">
+    <article class="task ${warn ? 'is-warn' : ''} ${expanded ? 'is-open' : ''} ${renewable ? 'has-renew' : ''} ${state.renewMenuId === n.id ? 'menu-open' : ''}">
+      <div class="task-top">
       <button class="task-head" data-toggle-node="${esc(n.id)}">
         <span class="status-dot ${warn ? 'warn' : 'run'}"></span>
         <div class="task-main">
@@ -624,6 +630,7 @@ function renderTaskCard(n: NodePublicView): string {
             ${esc(PROVIDER_SHORT[n.provider])} · ${esc(n.region)} · ${esc(n.instance_type)} · ${esc(proto)} · ${relTime(n.created_at)}
           </div>
           ${n.reclaim_status === 'reclaim_warning' && n.reclaim_notice ? `<div class="task-notice">${icon('warn', 13)} ${esc(n.reclaim_notice)}</div>` : ''}
+          ${result ? `<div class="extend-result ${result.ok ? 'ok' : 'err'}" role="status">${icon(result.ok ? 'shield' : 'warn', 13)}<span>${esc(result.msg)}</span></div>` : ''}
           ${n.status !== 'running' && n.status_detail ? `<div class="task-notice ${n.status === 'failed' ? '' : 'info'}">${icon(n.status === 'failed' ? 'warn' : 'refresh', 13)} ${esc(n.status_detail)}</div>` : ''}
         </div>
         <div class="task-kpis">
@@ -633,6 +640,19 @@ function renderTaskCard(n: NodePublicView): string {
         </div>
         <span class="caret">${icon('chevron', 14)}</span>
       </button>
+      ${
+        renewable
+          ? `<div class="task-renew">
+        <button class="btn sm" data-renew-toggle="${esc(n.id)}" ${renewing ? 'disabled' : ''} aria-haspopup="menu" aria-expanded="${state.renewMenuId === n.id}" title="推迟自动释放时间；同步更新云端定时释放与节点内关机兜底">${icon('refresh', 14)}<span>${renewing ? '续期中…' : '续期'}</span></button>
+        ${
+          state.renewMenuId === n.id && !renewing
+            ? `<div class="renew-menu" role="menu">${TTL_OPTIONS.map((t) => `<button role="menuitem" data-renew="${esc(n.id)}" data-seconds="${t}">+${ttlLabel(t)}</button>`).join('')}</div>`
+            : ''
+        }
+      </div>`
+          : ''
+      }
+      </div>
       ${n.mode === 'spot' && n.ttl_seconds > 0 ? `<div class="ttl-bar"><i style="width:${ttlPct.toFixed(1)}%"></i></div>` : ''}
       ${
         expanded
@@ -649,12 +669,6 @@ function renderTaskCard(n: NodePublicView): string {
             <div><dt>回收策略</dt><dd>${n.mode === 'spot' ? (n.auto_replenish_on_reclaim ? '被回收后自动补齐' : '仅销毁密钥') : '常态运行'}</dd></div>
           </dl>
           <div class="task-actions">
-            ${
-              n.mode === 'spot' && n.ttl_seconds > 0 && n.status === 'running'
-                ? `<select class="extend-select" id="extend-sel" title="续期时长">${TTL_OPTIONS.map((t) => `<option value="${t}" ${t === state.extendSeconds ? 'selected' : ''}>+${ttlLabel(t)}</option>`).join('')}</select>
-            <button class="btn sm" data-extend="${esc(n.id)}" ${state.extendingId === n.id ? 'disabled' : ''} title="推迟自动释放时间；同步更新云端定时释放与节点内关机兜底">${icon('refresh', 14)} ${state.extendingId === n.id ? '续期中…' : '续期'}</button>`
-                : ''
-            }
             <span class="spacer"></span>
             <button class="btn sm danger" data-scuttle="${esc(n.id)}">${icon('trash', 14)} ${n.mode === 'spot' ? '释放实例并销毁密钥' : '移除并销毁密钥'}</button>
           </div>
@@ -1385,28 +1399,52 @@ function bindEvents(): void {
   on('[data-toggle-node]', 'click', (el) => {
     const id = el.dataset.toggleNode ?? '';
     state.expandedNodeId = state.expandedNodeId === id ? '' : id;
+    state.renewMenuId = '';
     renderApp();
   });
-  on('#extend-sel', 'change', (el) => {
-    state.extendSeconds = Number((el as HTMLSelectElement).value) || 3600;
+  on('[data-renew-toggle]', 'click', (el, ev) => {
+    ev.stopPropagation();
+    const id = el.dataset.renewToggle ?? '';
+    state.renewMenuId = state.renewMenuId === id ? '' : id;
+    renderApp();
   });
-  on('[data-extend]', 'click', (el) => {
-    const nodeId = el.dataset.extend ?? '';
-    const add = state.extendSeconds;
+  on('[data-renew]', 'click', (el, ev) => {
+    ev.stopPropagation();
+    const nodeId = el.dataset.renew ?? '';
+    const add = Number(el.dataset.seconds) || 3600;
+    state.renewMenuId = '';
     state.extendingId = nodeId;
+    state.extendResult = null;
     renderApp();
-    void guarded(async () => {
+    void (async () => {
+      const finish = (ok: boolean, msg: string): void => {
+        const result = { id: nodeId, ok, msg };
+        state.extendResult = result;
+        window.setTimeout(() => {
+          if (state.extendResult === result) {
+            state.extendResult = null;
+            renderApp();
+          }
+        }, 15000);
+      };
       try {
         const node = await api<NodePublicView>(`/nodes/${encodeURIComponent(nodeId)}/extend`, {
           method: 'POST',
           body: JSON.stringify({ add_seconds: add }),
         });
-        toast(`已续期 ${ttlLabel(add)}，剩余 ${formatTTL(node.remaining_ttl_seconds)}`);
+        const msg = `续期成功：已延长 ${ttlLabel(add)}，剩余 ${formatTTL(node.remaining_ttl_seconds)}`;
+        finish(true, msg);
+        toast(`${node.name} ${msg}`, 'info', 6500);
+      } catch (err) {
+        const msg = `续期失败：${(err as Error).message}`;
+        finish(false, msg);
+        toast(msg, 'error', 9000);
       } finally {
         state.extendingId = '';
       }
-      await refreshAll();
-    }).finally(() => renderApp());
+      await refreshAll().catch(() => undefined);
+      renderApp();
+    })();
   });
   on('[data-scuttle]', 'click', (el) => {
     const nodeId = el.dataset.scuttle ?? '';
@@ -1647,7 +1685,19 @@ async function launchSpot(): Promise<void> {
   renderApp();
 }
 
+document.addEventListener('click', (ev) => {
+  if (state.renewMenuId && !(ev.target as Element | null)?.closest('.task-renew')) {
+    state.renewMenuId = '';
+    renderApp();
+  }
+});
+
 document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && state.renewMenuId) {
+    state.renewMenuId = '';
+    renderApp();
+    return;
+  }
   if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
     ev.preventDefault();
     focusComposer();
