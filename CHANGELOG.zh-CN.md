@@ -8,9 +8,9 @@
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-06
+## [0.0.1] - 2026-12-06
 
-首个公开版本。仅支持 macOS（Apple Silicon）；Windows 与 Linux 未验证。
+首个公开版本。属于早期预发布版本，仍有已知 bug，后续可能有不兼容变更。仅支持 macOS（Apple Silicon）；Windows 与 Linux 未验证。
 
 ### 新增
 
@@ -32,5 +32,5 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/icecoolr1/noship/releases/tag/v2.0.0
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/icecoolr1/noship/releases/tag/v0.0.1

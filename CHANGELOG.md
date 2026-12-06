@@ -8,9 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-06
+## [0.0.1] - 2026-12-06
 
-First public release. macOS (Apple Silicon) only; Windows and Linux are not verified.
+First public release. This is an early, pre-stable version and still has known bugs; expect breaking changes. macOS (Apple Silicon) only; Windows and Linux are not verified.
 
 ### Added
 
@@ -32,5 +32,5 @@ First public release. macOS (Apple Silicon) only; Windows and Linux are not veri
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/icecoolr1/noship/releases/tag/v2.0.0
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/icecoolr1/noship/releases/tag/v0.0.1
