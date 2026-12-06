@@ -4,6 +4,7 @@ import { CloudApiError, isNotFoundError, type CloudApi } from '../http.js';
 import {
   b64,
   cheapestLatest,
+  collectMetrics,
   isDuplicateError,
   isoUtcSeconds,
   mapLimit,
@@ -13,6 +14,7 @@ import {
   sleep,
   sortQuotes,
   type CloudDriver,
+  type InstanceMetrics,
   type InstanceState,
   type NetworkCache,
   type PortRule,
@@ -329,5 +331,37 @@ export const volcengineDriver: CloudDriver = {
         }
       }
     }
+  },
+
+  async metrics(api, region, instanceId): Promise<InstanceMetrics> {
+    const end = Math.floor(Date.now() / 1000);
+    const start = end - 10 * 60;
+    const query = async (metric: string): Promise<number | null> => {
+      const data = await api.volcJson(
+        'volc_observe',
+        '2018-01-01',
+        'GetMetricData',
+        {
+          Region: region,
+          Namespace: 'VCM_ECS',
+          MetricName: metric,
+          StartTime: start,
+          EndTime: end,
+          Instances: [{ Dimensions: [{ Name: 'ResourceID', Value: instanceId }] }],
+        },
+        region
+      );
+      const points: Array<{ Value?: unknown }> = data?.MetricDataResults?.[0]?.DataPoints ?? [];
+      for (let i = points.length - 1; i >= 0; i--) {
+        const v = num(points[i]?.Value);
+        if (v !== null) return v;
+      }
+      return null;
+    };
+    return collectMetrics({
+      cpu: () => query('CpuTotal'),
+      mem: () => query('MemoryUsedUtilization'),
+      disk: () => query('DiskUsageUtilization'),
+    });
   },
 };

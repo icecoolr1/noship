@@ -2,6 +2,7 @@ import type { SpotQuote } from '../../../shared/models.js';
 import { CloudApiError, isNotFoundError, type CloudApi } from '../http.js';
 import {
   b64,
+  collectMetrics,
   discount,
   isDuplicateError,
   isoUtcSeconds,
@@ -9,6 +10,7 @@ import {
   round3,
   sortQuotes,
   type CloudDriver,
+  type InstanceMetrics,
   type InstanceState,
   type NetworkCache,
   type PortRule,
@@ -320,5 +322,34 @@ export const tencentDriver: CloudDriver = {
         /* 规则清理失败不影响实例销毁 */
       }
     }
+  },
+
+  async metrics(api, region, instanceId): Promise<InstanceMetrics> {
+    const end = new Date();
+    const start = new Date(end.getTime() - 10 * 60 * 1000);
+    const iso = (d: Date): string => d.toISOString().replace(/\.\d{3}Z$/, '+00:00');
+    const query = async (metric: string): Promise<number | null> => {
+      const data = await api.tencent(
+        'monitor',
+        '2018-07-24',
+        'GetMonitorData',
+        {
+          Namespace: 'QCE/CVM',
+          MetricName: metric,
+          Period: 60,
+          StartTime: iso(start),
+          EndTime: iso(end),
+          Instances: [{ Dimensions: [{ Name: 'InstanceId', Value: instanceId }] }],
+        },
+        region
+      );
+      const values: unknown[] = data?.DataPoints?.[0]?.Values ?? [];
+      for (let i = values.length - 1; i >= 0; i--) {
+        const v = num(values[i]);
+        if (v !== null) return v;
+      }
+      return null;
+    };
+    return collectMetrics({ cpu: () => query('CPUUsage'), mem: () => query('MemUsage'), disk: () => query('CvmDiskUsage') });
   },
 };

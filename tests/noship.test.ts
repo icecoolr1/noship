@@ -20,6 +20,7 @@ import type {
   CredentialView,
   DaemonStatus,
   InstanceTypeList,
+  MetricsSnapshot,
   NodePublicView,
   OneTimeMobileToken,
   RegionListResult,
@@ -27,6 +28,7 @@ import type {
 import { ipToBytes } from '../main/acme/client.js';
 import { FAKE_ACME_DIRECTORY, makeFakeAcme } from './fakeAcme.js';
 import { makeFakeCloud } from './fakeCloud.js';
+import { parseSshMetrics } from '../main/metrics/collector.js';
 
 const STATIC_IP = '203.0.113.50';
 
@@ -36,6 +38,13 @@ function makeFakeSsh(opts: { fail?: boolean } = {}) {
   const runner: SshRunner = async (target, script) => {
     scripts.push({ host: target.host, user: target.user, script, keyHead: target.privateKey.toString('utf8').split('\n')[0] });
     if (opts.fail) return { code: 255, stdout: '', stderr: 'ssh: connect to host port 22: Connection refused' };
+    if (script.includes('/proc/stat')) {
+      return {
+        code: 0,
+        stdout: ['cpu  100 0 100 800 0 0 0 0', 'cpu  150 0 150 900 0 0 0 0', 'MemTotal:        2000000 kB', 'MemAvailable:    500000 kB', 'DF', '/dev/vda1 41152812 12345678 28000000 30% /', ''].join('\n'),
+        stderr: '',
+      };
+    }
     if (script.includes('systemctl is-active')) return { code: 0, stdout: 'active\n', stderr: '' };
     if (script.includes('authorized_keys.noship.new')) return { code: 0, stdout: 'noship-rotated\n', stderr: '' };
     return { code: 0, stdout: 'noship-installed\n', stderr: '' };
@@ -878,6 +887,101 @@ test('节点自托管远程订阅：放行端口 → SSH 安装 → ACME IP 证�
     assert.ok(yaml2.includes(`server: ${n2.public_ip}`));
     bundle = (await t.call<ClashBundle>('/clash/bundle')).data;
     assert.ok(bundle.remote_subscription_url.startsWith(`https://${n2.public_ip}:${port}/`));
+  } finally {
+    t.close();
+    fs.rmSync(t.tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('SSH 采集输出解析：CPU 取两次采样差值、内存用 MemAvailable、磁盘取根分区；缺项记为 null', () => {
+  const out = ['cpu  100 0 100 800 0 0 0 0', 'cpu  150 0 150 900 0 0 0 0', 'MemTotal: 2000000 kB', 'MemAvailable: 500000 kB', 'DF', '/dev/vda1 41152812 12345678 28000000 30% /'].join('\n');
+  assert.deepEqual(parseSshMetrics(out), { cpu_pct: 50, mem_pct: 75, disk_pct: 30 });
+  const partial = parseSshMetrics('cpu  1 0 1 8 0 0 0 0\nGarbage');
+  assert.deepEqual(partial, { cpu_pct: null, mem_pct: null, disk_pct: null });
+});
+
+test('三云监控驱动：CPU / 内存 / 磁盘使用率、无数据为 null、无权限报错', async () => {
+  const cloud = makeFakeCloud({ noMonitorAks: ['LTAIDenied0001', 'AKIDDenied0001', 'AKLTDenied0001'], metricGaps: ['memory_usedutilization', 'MemUsage', 'MemoryUsedUtilization'] });
+  const orch = new CloudOrchestrator({ fetchImpl: cloud.fetch });
+  const creds: Array<[CloudCreds, string]> = [
+    [{ credentialId: 'm-ali', provider: 'aliyun', ak: 'LTAIMetric00001', sk: 'AliMetricSecret01' }, 'cn-hongkong'],
+    [{ credentialId: 'm-tx', provider: 'tencent', ak: 'AKIDMetric00001', sk: 'TxMetricSecret001' }, 'ap-hongkong'],
+    [{ credentialId: 'm-volc', provider: 'volcengine', ak: 'AKLTMetric00001', sk: 'VolcMetricSecret1' }, 'cn-hongkong'],
+  ];
+  for (const [c, region] of creds) {
+    const m = await orch.metrics(c, region, 'i-test0001');
+    assert.equal(m.cpu_pct, 12.5, `${c.provider} cpu`);
+    assert.equal(m.mem_pct, null, `${c.provider} 云监控无内存数据时为 null，不伪造`);
+    assert.equal(m.disk_pct, 55, `${c.provider} disk (多挂载点取最高 / 最近值)`);
+    assert.equal(m.note, undefined);
+  }
+  const ali = cloud.calls.find((c) => c.action === 'QueryMetricLast')!;
+  assert.equal(ali.params.Namespace, 'acs_ecs_dashboard');
+  assert.deepEqual(JSON.parse(ali.params.Dimensions), [{ instanceId: 'i-test0001' }]);
+  const tx = cloud.calls.find((c) => c.action === 'GetMonitorData')!;
+  assert.equal(tx.params.Namespace, 'QCE/CVM');
+  assert.equal(tx.headers['X-TC-Region'], 'ap-hongkong');
+  const vc = cloud.calls.find((c) => c.action === 'GetMetricData')!;
+  assert.equal(vc.params.Namespace, 'VCM_ECS');
+  for (const c of cloud.calls) assert.ok(!c.url.includes('MetricSecret'), 'SecretKey 不得出现在请求中');
+
+  // 子账号没有监控读权限：三项全部失败时抛出原因
+  await assert.rejects(orch.metrics({ credentialId: 'd1', provider: 'aliyun', ak: 'LTAIDenied0001', sk: 'AliDeniedSecret01' }, 'cn-hongkong', 'i-x'), /NoPermission/);
+  await assert.rejects(orch.metrics({ credentialId: 'd2', provider: 'tencent', ak: 'AKIDDenied0001', sk: 'TxDeniedSecret0001' }, 'ap-hongkong', 'ins-x'), /UnauthorizedOperation/);
+  await assert.rejects(orch.metrics({ credentialId: 'd3', provider: 'volcengine', ak: 'AKLTDenied0001', sk: 'VolcDeniedSecret01' }, 'cn-hongkong', 'i-x'), /AccessDenied/);
+});
+
+test('节点监控页：竞价节点走云监控 API，常态节点走 SSH 采集，缺权限时给出原因', async () => {
+  const cloud = makeFakeCloud();
+  const ssh = makeFakeSsh();
+  const t = await startController({ fetch: cloud.fetch, ssh: ssh.runner });
+  try {
+    const cred = await t.call<CredentialView>('/credentials', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: 'LTAIMon000002', secret_key: 'AliMonSecret0002' }),
+    });
+    const spot = await t.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+      method: 'POST',
+      body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', count: 1, protocol: 'vless-reality', ttl_seconds: 3600, max_budget_cny: 10, name_prefix: 'Mon' }),
+    });
+    const spotNode = spot.data.nodes[0];
+    cloud.bootAll();
+    t.controller.billing.markForSync(spotNode.id);
+    await t.controller.billing.tick();
+    await t.call('/nodes/static', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Mon-Static',
+        provider: 'tencent',
+        ip: STATIC_IP,
+        ssh_private_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nuserProvidedKeyMaterial\n-----END OPENSSH PRIVATE KEY-----',
+        protocol: 'vless-reality',
+      }),
+    });
+
+    const before = (await t.call<MetricsSnapshot>('/metrics')).data;
+    assert.equal(before.nodes.length, 2);
+    assert.ok(before.nodes.every((n) => n.latest === null && n.history.length === 0), '未采集前没有数据');
+
+    const snap = (await t.call<MetricsSnapshot>('/metrics/refresh', { method: 'POST' })).data;
+    const s = snap.nodes.find((n) => n.node_id === spotNode.id)!;
+    assert.equal(s.source, 'cloud');
+    assert.equal(s.latest?.cpu_pct, 12.5);
+    assert.equal(s.latest?.disk_pct, 55);
+    assert.equal(s.error, undefined);
+    const st = snap.nodes.find((n) => n.mode === 'static')!;
+    assert.equal(st.source, 'ssh');
+    assert.deepEqual([st.latest?.cpu_pct, st.latest?.mem_pct, st.latest?.disk_pct], [50, 75, 30]);
+    assert.ok(ssh.scripts.some((x) => x.script.includes('/proc/stat') && x.host === STATIC_IP));
+
+    // 再采一次：历史累加，且不会因为一次失败丢掉旧数据
+    await t.call('/metrics/refresh', { method: 'POST' });
+    const again = (await t.call<MetricsSnapshot>('/metrics')).data.nodes.find((n) => n.node_id === spotNode.id)!;
+    assert.equal(again.history.length, 2);
+
+    // 销毁后不再出现
+    await t.call(`/nodes/${spotNode.id}/scuttle`, { method: 'POST' });
+    assert.equal((await t.call<MetricsSnapshot>('/metrics')).data.nodes.length, 1);
   } finally {
     t.close();
     fs.rmSync(t.tmpDir, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type {
   BillingDashboardSummary,
   ClashBundle,
+  MetricsSnapshot,
   CloudProviderType,
   CredentialView,
   DaemonStatus,
@@ -428,6 +429,24 @@ async function main(): Promise<void> {
       break;
     }
 
+    case 'metrics': {
+      const snap = await apiCall<MetricsSnapshot>(flags.refresh ? '/metrics/refresh' : '/metrics', flags.refresh ? { method: 'POST' } : undefined);
+      const f = (v: number | null | undefined): string => (v === null || v === undefined ? '  —  ' : `${v.toFixed(1).padStart(5)}%`);
+      output(
+        snap,
+        snap.nodes.length
+          ? [
+              `📈 节点监控 (每 ${snap.interval_seconds}s 采集；竞价=云监控 API，常态=SSH；无数据显示 —):`,
+              ...snap.nodes.map(
+                (n) =>
+                  `  ${n.name.padEnd(22)} ${n.mode.padEnd(6)} CPU ${f(n.latest?.cpu_pct)}  内存 ${f(n.latest?.mem_pct)}  磁盘 ${f(n.latest?.disk_pct)}${n.error ? `  ⚠ ${n.error}` : ''}`
+              ),
+            ].join('\n')
+          : '没有运行中的节点'
+      );
+      break;
+    }
+
     case 'billing': {
       const bill = await apiCall<BillingDashboardSummary>('/billing/summary');
       const provLines = bill.providers.map(
@@ -466,6 +485,7 @@ async function main(): Promise<void> {
           '  noship clash [--yaml] [--links] [--mobile-qr]          Clash Verge Rev 订阅 / 节点分享链接 / 手机一次性订阅',
           '  noship clash --remote [--remote-sync] [--remote-rotate --yes]  手机远程订阅 (节点自托管 HTTPS) 状态 / 立即同步 / 更换令牌',
           '  noship down <node_id> [--force] | noship down --all    释放云端实例并 3 遍覆写擦除密钥',
+          '  noship metrics [--refresh]                             查看节点 CPU / 内存 / 磁盘 (--refresh 立即采集一次)',
           '  noship billing                                         查看多云实时账单与回收自沉审计流水',
         ].join('\n')
       );
