@@ -12,6 +12,7 @@
 
 - 新增「终端」页，可在客户端里登录运行中的竞价或常态节点。底层调用系统 `ssh -tt`，使用节点自己的密钥，密钥只在连接瞬间解密。终端接口（`/api/v1/terminal/*`）只接受本机回环连接，要求 `Host` / `Origin` 同源并带随机会话令牌，最多同时 5 个会话，空闲 15 分钟或节点被销毁时自动断开。颜色使用主题变量，深色和浅色均适配。`vim` 这类全屏程序只做了部分支持；不通过命令行或 AI Skill 暴露（[#7](https://github.com/icecoolr1/noship/issues/7)）。
 - 阿里云竞价节点就绪后，会在后台静默安装云监控插件，让内存和磁盘可以来自云监控。通过云监控 `InstallMonitoringAgent` 执行，不阻塞也不影响节点，出错直接忽略。需要 RAM 权限 `cms:InstallMonitoringAgent` 并依赖云助手，没有时行为不变（[#13](https://github.com/icecoolr1/noship/issues/13)）。
+- 任务页的节点卡片新增「监控」「SSH」两个按钮：「监控」跳到监控页并高亮该节点；「SSH」跳到终端页并直接连接该节点（终端已连着其他节点时会提示先断开）（[#10](https://github.com/icecoolr1/noship/issues/10)）。
 
 ## [0.3.0] - 2026-12-07
 
