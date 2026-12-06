@@ -231,6 +231,7 @@ A development build keeps its vault in `<repo>/.noship-chamber` (git-ignored) an
 ./bin/noship clash --mobile-qr     # one-time LAN subscription (90 s)
 ./bin/noship billing
 
+./bin/noship extend <NODE_ID> --hours 2   # push back a spot node's auto-release time (adds billing time)
 ./bin/noship down <NODE_ID>        # release the instance and wipe its keys
 ./bin/noship down <NODE_ID> --force   # remove locally only if the cloud release failed
 ./bin/noship down --all

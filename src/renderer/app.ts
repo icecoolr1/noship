@@ -66,6 +66,8 @@ interface AppState {
   /** 新建任务面板是否展开 */
   launchOpen: boolean;
   expandedNodeId: string;
+  extendSeconds: number;
+  extendingId: string;
   confirmPanic: boolean;
   toasts: Array<{ id: number; msg: string; type: 'info' | 'error' }>;
   busy: boolean;
@@ -130,6 +132,8 @@ const state: AppState = {
   autoReplenish: true,
   launchOpen: true,
   expandedNodeId: '',
+  extendSeconds: 3600,
+  extendingId: '',
   confirmPanic: false,
   toasts: [],
   busy: false,
@@ -645,6 +649,12 @@ function renderTaskCard(n: NodePublicView): string {
             <div><dt>回收策略</dt><dd>${n.mode === 'spot' ? (n.auto_replenish_on_reclaim ? '被回收后自动补齐' : '仅销毁密钥') : '常态运行'}</dd></div>
           </dl>
           <div class="task-actions">
+            ${
+              n.mode === 'spot' && n.ttl_seconds > 0 && n.status === 'running'
+                ? `<select class="extend-select" id="extend-sel" title="续期时长">${TTL_OPTIONS.map((t) => `<option value="${t}" ${t === state.extendSeconds ? 'selected' : ''}>+${ttlLabel(t)}</option>`).join('')}</select>
+            <button class="btn sm" data-extend="${esc(n.id)}" ${state.extendingId === n.id ? 'disabled' : ''} title="推迟自动释放时间；同步更新云端定时释放与节点内关机兜底">${icon('refresh', 14)} ${state.extendingId === n.id ? '续期中…' : '续期'}</button>`
+                : ''
+            }
             <span class="spacer"></span>
             <button class="btn sm danger" data-scuttle="${esc(n.id)}">${icon('trash', 14)} ${n.mode === 'spot' ? '释放实例并销毁密钥' : '移除并销毁密钥'}</button>
           </div>
@@ -1376,6 +1386,27 @@ function bindEvents(): void {
     const id = el.dataset.toggleNode ?? '';
     state.expandedNodeId = state.expandedNodeId === id ? '' : id;
     renderApp();
+  });
+  on('#extend-sel', 'change', (el) => {
+    state.extendSeconds = Number((el as HTMLSelectElement).value) || 3600;
+  });
+  on('[data-extend]', 'click', (el) => {
+    const nodeId = el.dataset.extend ?? '';
+    const add = state.extendSeconds;
+    state.extendingId = nodeId;
+    renderApp();
+    void guarded(async () => {
+      try {
+        const node = await api<NodePublicView>(`/nodes/${encodeURIComponent(nodeId)}/extend`, {
+          method: 'POST',
+          body: JSON.stringify({ add_seconds: add }),
+        });
+        toast(`已续期 ${ttlLabel(add)}，剩余 ${formatTTL(node.remaining_ttl_seconds)}`);
+      } finally {
+        state.extendingId = '';
+      }
+      await refreshAll();
+    }).finally(() => renderApp());
   });
   on('[data-scuttle]', 'click', (el) => {
     const nodeId = el.dataset.scuttle ?? '';

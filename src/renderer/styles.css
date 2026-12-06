@@ -785,6 +785,16 @@ select.placeholder {
   margin-top: 14px;
 }
 
+.extend-select {
+  height: 27px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  outline: none;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

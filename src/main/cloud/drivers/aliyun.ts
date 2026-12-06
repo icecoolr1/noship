@@ -322,6 +322,14 @@ export const aliyunDriver: CloudDriver = {
     };
   },
 
+  async extendLifetime(api, spec) {
+    await api.aliyun(ECS, ECS_V, 'ModifyInstanceAutoReleaseTime', {
+      RegionId: spec.region,
+      InstanceId: spec.instanceId,
+      AutoReleaseTime: isoUtcSeconds(spec.releaseAt),
+    });
+  },
+
   async terminate(api, spec) {
     try {
       await api.aliyun(ECS, ECS_V, 'DeleteInstances', { RegionId: spec.region, InstanceId: [spec.instanceId], Force: true });

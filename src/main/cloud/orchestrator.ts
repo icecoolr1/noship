@@ -7,12 +7,12 @@ import type {
 } from '../../shared/models.js';
 import { aliyunDriver } from './drivers/aliyun.js';
 import { tencentDriver } from './drivers/tencent.js';
-import type { CloudDriver, InstanceState, LaunchedInstance, LaunchSpec, NetworkCache, PortRule, TerminateSpec } from './drivers/types.js';
+import type { CloudDriver, ExtendSpec, InstanceState, LaunchedInstance, LaunchSpec, NetworkCache, PortRule, TerminateSpec } from './drivers/types.js';
 import { volcengineDriver } from './drivers/volcengine.js';
 import { CloudApi, CloudApiError, isAuthError, scrubSecrets, type FetchLike } from './http.js';
 import { builtinRegions, fetchLiveRegions } from './regions.js';
 
-export type { InstanceState, LaunchedInstance, LaunchSpec, PortRule, TerminateSpec } from './drivers/types.js';
+export type { ExtendSpec, InstanceState, LaunchedInstance, LaunchSpec, PortRule, TerminateSpec } from './drivers/types.js';
 
 const REGION_CACHE_TTL_MS = 10 * 60 * 1000;
 const TYPE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -240,6 +240,15 @@ export class CloudOrchestrator {
     const api = this.api(creds.ak, creds.sk);
     try {
       await this.driver(creds.provider).terminate(api, spec);
+    } catch (err) {
+      throw new Error(api.scrub((err as Error).message));
+    }
+  }
+
+  async extendLifetime(creds: CloudCreds, spec: ExtendSpec): Promise<void> {
+    const api = this.api(creds.ak, creds.sk);
+    try {
+      await this.driver(creds.provider).extendLifetime(api, spec);
     } catch (err) {
       throw new Error(api.scrub((err as Error).message));
     }

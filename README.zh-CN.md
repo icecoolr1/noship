@@ -231,6 +231,7 @@ npm run pack:mac
 ./bin/noship clash --mobile-qr     # 一次性局域网订阅（90 秒）
 ./bin/noship billing
 
+./bin/noship extend <NODE_ID> --hours 2   # 续期：推迟竞价节点的自动释放时间（会增加计费时长）
 ./bin/noship down <NODE_ID>           # 释放实例并擦除密钥
 ./bin/noship down <NODE_ID> --force   # 云端释放失败时仅从本地移除
 ./bin/noship down --all
