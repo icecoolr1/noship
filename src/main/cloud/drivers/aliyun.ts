@@ -334,6 +334,11 @@ export const aliyunDriver: CloudDriver = {
     });
   },
 
+  async installMonitorAgent(api, _region, instanceId) {
+    // CloudMonitor 数据集中，任一地域入口均可调用；要求实例已装云助手，官方成功率约 95%
+    await api.aliyun(CMS, CMS_V, 'InstallMonitoringAgent', { InstanceIds: [instanceId], Force: false });
+  },
+
   async terminate(api, spec) {
     try {
       await api.aliyun(ECS, ECS_V, 'DeleteInstances', { RegionId: spec.region, InstanceId: [spec.instanceId], Force: true });

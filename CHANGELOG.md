@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Alibaba Cloud spot nodes now install the CloudMonitor agent silently in the background once they are ready, so memory and disk can come from CloudMonitor. It uses CloudMonitor `InstallMonitoringAgent`, never blocks or fails the node, and ignores errors. It needs the RAM permission `cms:InstallMonitoringAgent` and relies on Cloud Assistant; without them nothing changes ([#13](https://github.com/icecoolr1/noship/issues/13)).
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

@@ -477,7 +477,22 @@ export class NavigatorDesktopController {
       }
     }
     this.vault.patchNode(node.id, patch);
-    if (patch.status === 'running') this.remoteSub.kick();
+    if (patch.status === 'running') {
+      this.remoteSub.kick();
+      void this.installMonitorAgent(node);
+    }
+  }
+
+  /** 节点就绪后静默安装厂商监控插件 (驱动支持时，目前仅阿里云)：后台执行，失败直接忽略，监控页会用 SSH 补采 */
+  private async installMonitorAgent(node: NodeRecord): Promise<void> {
+    try {
+      if (node.mode !== 'spot' || !node.credential_id || !node.cloud_instance_id || !this.vault.hasCredential(node.credential_id)) return;
+      await this.withCreds(node.credential_id, async (creds) => {
+        if (this.cloud.supportsMonitorAgent(creds.provider)) await this.cloud.installMonitorAgent(creds, node.region, node.cloud_instance_id);
+      });
+    } catch {
+      /* 尽力而为 */
+    }
   }
 
   /** 在节点所属云安全组放行端口 (节点订阅服务用) */

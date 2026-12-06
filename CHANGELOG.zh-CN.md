@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 阿里云竞价节点就绪后，会在后台静默安装云监控插件，让内存和磁盘可以来自云监控。通过云监控 `InstallMonitoringAgent` 执行，不阻塞也不影响节点，出错直接忽略。需要 RAM 权限 `cms:InstallMonitoringAgent` 并依赖云助手，没有时行为不变（[#13](https://github.com/icecoolr1/noship/issues/13)）。
+
 ## [0.3.0] - 2026-12-07
 
 ### 新增
