@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-06
+
+### 修复
+
+- 凭证页的 CLI 示例命令现在会随所选云厂商、备注和地域更新，不再固定显示 `aliyun`（[#1](https://github.com/icecoolr1/noship/issues/1)）。
+
 ## [0.0.1] - 2026-12-06
 
 首个公开版本。属于早期预发布版本，仍有已知 bug，后续可能有不兼容变更。仅支持 macOS（Apple Silicon）；Windows 与 Linux 未验证。
@@ -32,5 +38,6 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/icecoolr1/noship/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/icecoolr1/noship/releases/tag/v0.0.1

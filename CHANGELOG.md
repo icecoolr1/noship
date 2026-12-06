@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-06
+
+### Fixed
+
+- The CLI example on the credentials page now follows the selected provider, alias and region instead of always showing `aliyun` ([#1](https://github.com/icecoolr1/noship/issues/1)).
+
 ## [0.0.1] - 2026-12-06
 
 First public release. This is an early, pre-stable version and still has known bugs; expect breaking changes. macOS (Apple Silicon) only; Windows and Linux are not verified.
@@ -32,5 +38,6 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/icecoolr1/noship/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/icecoolr1/noship/releases/tag/v0.0.1

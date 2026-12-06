@@ -619,7 +619,7 @@ export class NavigatorDesktopController {
           const creds = this.vault.listCredentials();
           sendJSON(res, 200, {
             name: 'No-Ship Desktop Client (Pure TypeScript)',
-            version: '0.0.1-ixian',
+            version: '0.0.2-ixian',
             runtime: `Node.js ${process.version} / TypeScript`,
             platform: this.tray.getPlatform(),
             chamber_status: 'SEALED_ZERO_PLAINTEXT',
