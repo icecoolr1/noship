@@ -33,7 +33,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 - 提交内容中不得出现：AK/SK、token（如 `ghp_…`）、私钥、节点公网 IP、本机绝对路径（如 `/Users/<用户名>/…`）、`.noship-chamber/` 或其中文件。用 `git diff --cached` 复核。
 - 作者信息使用本仓库的本地 git 配置（`icecoolr1 <qq987286912@163.com>`），不要使用公司或其他邮箱。
 - 不要改写已推送的历史（不 force push），除非用户明确要求。
-- fix / feat 的提交必须在功能分支上，见第 2 节；提交前用 `git branch --show-current` 确认当前不在 `main`。
+- fix / feat 的提交必须在功能分支上、且默认在独立 worktree 中进行，见第 2 节；提交前用 `git branch --show-current` 确认当前不在 `main`。docs / chore 等其他类型可直接在 `main` 提交。
 
 ## 2. 分支与合入：fix / feat 禁止直接进 main
 
@@ -41,10 +41,30 @@ description: This skill should be used whenever working on the No-Ship repositor
 
 - 分支从最新的 `main` 切出，命名为 `fix/<issue编号>-<简述>` 或 `feat/<issue编号>-<简述>`，简述用小写英文和连字符，例如 `fix/1-cred-cli-hint`。
 - 一个分支只对应一个 issue；改动涉及多个 issue 时拆成多个分支。
+- **默认使用 git worktree 开发**（见下方「worktree 模式」），不要在主工作目录里切分支开发 fix / feat。
 - 开发完成后只推送该分支（`git push -u origin <分支名>`），并创建 pull request（英文）：标题与提交描述对应，正文写明 `Closes #<编号>`、改动说明与验证方式。创建 PR 同样需要 token。
 - 合入由用户（人类）在 GitHub 上完成。AI 在 PR 创建后停止，告知用户 PR 链接并等待；用户确认已合入后，才继续第 4 节的发版步骤。
 - 禁止对 `main` 使用 force push，也不要绕过 PR 直接 `git push origin main` 来合入 fix / feat。
-- 其他类型（`docs`、`chore`、`refactor`、`test` 等）不受此限制，仅当用户明确要求时才可直接提交到 `main`；拿不准时同样走分支加 PR。
+- 其他类型（`docs`、`chore`、`ci`、`style`、`refactor`、`perf`、`test`、`build` 等，不含带感叹号或 `BREAKING CHANGE` 的）不受此限制：**不需要新建分支、不需要 worktree、不需要 PR、不需要 issue**，可以直接在 `main` 上提交并推送（`git push origin main`，仍禁止 force push）。纯文档、skill 说明、配置整理这类改动尤其如此。
+
+### worktree 模式（fix / feat 默认）
+
+主工作目录（下称「主目录」）始终停留在 `main`，每个 fix / feat 在与主目录同级的独立 worktree 里开发，这样多个任务可以并行，互不覆盖未提交的改动，也不会把别的任务的改动带进当前提交。
+
+1. 创建（在主目录执行，先 `git fetch origin`）：
+   ```bash
+   git worktree add ../noship-<fix|feat><issue编号> -b <fix|feat>/<issue编号>-<简述> origin/main
+   ```
+   例：`git worktree add ../noship-fix2 -b fix/2-audit-lazy-search origin/main`。目录名统一为 `noship-<类型><编号>`，放在主目录的同级，不要放进仓库内部。
+2. 之后该任务的所有读写、`npm test`、提交、推送都在这个 worktree 目录里进行；提交前用 `git branch --show-current` 确认分支正确，且 `git worktree list` 里没有别的任务占用同一分支。
+3. 所有 worktree 共用同一份 `.git` 配置，因此作者信息和 SSH 密钥（`core.sshCommand`）无需重新设置。
+4. 每个 worktree 有独立的 `dist/` 与 `.noship-chamber/`：新 worktree 里没有任何凭证和节点，真实云操作仍需用户确认。需要手动验证界面时，不要用 `open dist/mac/No-Ship.app`（会占用你本机正在使用的 17788 端口），改用临时端口和临时数据目录：
+   ```bash
+   NOSHIP_ADDR=127.0.0.1:17790 NOSHIP_DATA_DIR=/tmp/ns-<任务名> node dist/main/index.js
+   ```
+   验证完毕停掉进程并删除临时目录。`npm test` 使用随机端口，可直接运行。
+5. 不要在主目录里切换到功能分支，也不要在主目录堆放 fix / feat 的未提交改动。如果发现主目录当前不在 `main` 或有他人的未提交改动，不要擅自还原或提交，先告知用户。
+6. 清理：PR 被人类合入、且发版完成后，在主目录执行 `git worktree remove ../noship-<类型><编号>`，再 `git branch -d <分支名>`（远端分支由用户在 GitHub 合入时删除，或由用户决定）。工作区里有未提交改动时 `git worktree remove` 会拒绝，不要加 `--force`，先问用户。
 
 ## 3. fix / feat 必须先有 GitHub issue
 
@@ -92,8 +112,8 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 3. 运行 `npm test`，全部通过。
 4. 提交发版提交：`chore(release): v<版本>`，与功能提交一起推送分支并创建 PR，由人类合入。
 
-人类合入 `main` 之后：
-5. 切回 `main` 并拉取最新（`git checkout main && git pull`），确认 HEAD 就是合入后的提交，且 `package.json` 版本与要发布的版本一致。
+人类合入 `main` 之后（在主目录执行，主目录应停留在 `main`）：
+5. 拉取最新（`git checkout main && git pull`），确认 HEAD 就是合入后的提交，且 `package.json` 版本与要发布的版本一致。若主目录不在 `main` 或有未提交改动，不要强行切换，改用一个临时 worktree：`git worktree add ../noship-release origin/main --detach`，发完版再 `git worktree remove ../noship-release`。
 6. 创建带注释的 tag 并只推送 tag：
    ```bash
    git tag -a v<版本> -m "v<版本>"
