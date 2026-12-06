@@ -11,6 +11,7 @@ import type {
   ProtocolStandard,
   RemoteSubStatus,
   ScuttleAuditEvent,
+  ScuttleAuditPage,
 } from '../../shared/models.js';
 import {
   ChamberEngine,
@@ -452,6 +453,30 @@ export class ChamberVault {
 
   listScuttleAudits(): ScuttleAuditEvent[] {
     return [...this.state.audits];
+  }
+
+  /** 分页 + 搜索（不区分大小写的子串匹配：节点名、原因、云厂商、节点 ID、替补节点名、时间、状态关键词） */
+  queryScuttleAudits(query: string, offset: number, limit: number): ScuttleAuditPage {
+    const needle = query.trim().toLowerCase();
+    const all = this.state.audits;
+    const matched = needle
+      ? all.filter((a) =>
+          [
+            a.node_name,
+            a.reason,
+            a.provider,
+            a.node_id,
+            a.replacement_node_name ?? '',
+            a.scuttled_at,
+            a.reclaimed_by_provider ? '厂商回收 reclaimed' : '',
+            a.cloud_error ?? '',
+          ]
+            .join('\n')
+            .toLowerCase()
+            .includes(needle)
+        )
+      : all;
+    return { total: matched.length, items: matched.slice(offset, offset + limit) };
   }
 
   private toCredentialView(rec: CredentialRecord): CredentialView {

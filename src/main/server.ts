@@ -837,6 +837,16 @@ export class NavigatorDesktopController {
           return;
         }
 
+        if (pathname === '/api/v1/billing/audits' && req.method === 'GET') {
+          const q = parsedUrl.searchParams.get('q') || '';
+          const rawOffset = Math.floor(Number(parsedUrl.searchParams.get('offset')));
+          const rawLimit = Math.floor(Number(parsedUrl.searchParams.get('limit')));
+          const offset = rawOffset >= 0 ? rawOffset : 0;
+          const limit = rawLimit >= 1 ? Math.min(100, rawLimit) : 20;
+          sendJSON(res, 200, this.vault.queryScuttleAudits(q.slice(0, 100), offset, limit));
+          return;
+        }
+
         sendJSON(res, 404, { error: 'Not Found' });
       } catch (err) {
         sendJSON(res, 400, { error: (err as Error).message });
