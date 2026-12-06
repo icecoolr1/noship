@@ -6,6 +6,9 @@ import type {
   CredentialView,
   DaemonStatus,
   InstanceTypeList,
+  MetricSample,
+  MetricsSnapshot,
+  NodeMetricsView,
   NodePublicView,
   NodeShareLink,
   OneTimeMobileToken,
@@ -18,7 +21,7 @@ import type {
 } from '../shared/models.js';
 import { renderQrSvg } from './qrcode.js';
 
-type View = 'tasks' | 'static' | 'vault' | 'clash' | 'billing';
+type View = 'tasks' | 'static' | 'monitor' | 'vault' | 'clash' | 'billing';
 type ThemePref = 'system' | 'dark' | 'light';
 
 interface AppState {
@@ -31,6 +34,7 @@ interface AppState {
   clashBundle: ClashBundle | null;
   mobileToken: OneTimeMobileToken | null;
   billing: BillingDashboardSummary | null;
+  metrics: MetricsSnapshot | null;
   /** 销毁与回收审计：搜索词、已加载条目、匹配总数（分页 + 懒加载） */
   auditQuery: string;
   auditItems: ScuttleAuditEvent[];
@@ -105,6 +109,7 @@ const state: AppState = {
   clashBundle: null,
   mobileToken: null,
   billing: null,
+  metrics: null,
   auditQuery: '',
   auditItems: [],
   auditTotal: 0,
@@ -205,6 +210,7 @@ const ICONS: Record<string, string> = {
   key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -386,6 +392,7 @@ async function refreshAll(): Promise<void> {
     state.nodes = nodeRes.nodes || [];
     state.clashBundle = clashBundle;
     state.billing = billing;
+    if (state.view === 'monitor') state.metrics = await api<MetricsSnapshot>('/metrics');
     if (state.auditLoaded && !state.auditLoading && billing.scuttle_audit_total !== state.auditSeenTotal) {
       void loadAudits({ reset: true, keep: state.auditItems.length });
     }
@@ -492,6 +499,7 @@ function renderSidebar(): string {
   const nav: Array<{ id: View; label: string; icon: string; count?: number; alert?: boolean }> = [
     { id: 'tasks', label: '竞价节点', icon: 'tasks', count: state.nodes.length, alert: attention > 0 },
     { id: 'static', label: '常态节点', icon: 'server' },
+    { id: 'monitor', label: '监控', icon: 'pulse' },
     { id: 'vault', label: '凭证', icon: 'key', count: state.credentials.length },
     { id: 'clash', label: '订阅', icon: 'link' },
     { id: 'billing', label: '账单', icon: 'chart' },
@@ -541,6 +549,7 @@ function renderHeader(): string {
   const titles: Record<View, [string, string]> = {
     tasks: ['竞价节点', '每个节点即一个任务 · UI / CLI / AI Skill 实时同步'],
     static: ['常态节点', '纳管包年包月主机 · 仅密钥登录 · 密钥纳管即轮换'],
+    monitor: ['监控', 'CPU / 内存 / 磁盘 · 竞价节点读云监控 · 常态节点 SSH 定期采集'],
     vault: ['凭证', 'AK/SK 盲写封存 · 硬件指纹绑定 · 无导出接口'],
     clash: ['订阅', 'Clash Verge Rev / Mihomo 标准 · 桌面端与移动端'],
     billing: ['账单', '实时计费 · 回收自愈与自沉审计'],
@@ -569,6 +578,8 @@ function renderView(): string {
       return renderTasks();
     case 'static':
       return renderStatic();
+    case 'monitor':
+      return renderMonitor();
     case 'vault':
       return renderVault();
     case 'clash':
@@ -1175,6 +1186,62 @@ function renderAuditPanel(): string {
     </section>
 `;
 }
+function meter(label: string, value: number | null): string {
+  const level = value === null ? 'none' : value >= 90 ? 'bad' : value >= 75 ? 'warn' : 'ok';
+  return `
+    <div class="meter ${level}">
+      <div class="meter-top"><span>${label}</span><strong class="mono">${value === null ? '无数据' : `${value.toFixed(1)}%`}</strong></div>
+      <div class="meter-bar"><i style="width:${value === null ? 0 : Math.max(2, value)}%"></i></div>
+    </div>`;
+}
+
+function sparkline(history: MetricSample[], key: 'cpu_pct' | 'mem_pct' | 'disk_pct'): string {
+  const vals = history.map((h) => h[key]);
+  if (vals.filter((v) => v !== null).length < 2) return '<svg class="spark" viewBox="0 0 120 28"></svg>';
+  const step = 120 / Math.max(1, vals.length - 1);
+  let d = '';
+  vals.forEach((v, i) => {
+    if (v === null) return;
+    d += `${d ? 'L' : 'M'}${(i * step).toFixed(1)} ${(26 - (Math.min(100, v) / 100) * 24).toFixed(1)}`;
+  });
+  return `<svg class="spark" viewBox="0 0 120 28" preserveAspectRatio="none"><path d="${d}"/></svg>`;
+}
+
+function renderMonitorCard(n: NodeMetricsView): string {
+  const l = n.latest;
+  return `
+    <article class="mon-card">
+      <div class="mon-head">
+        <span class="prov-badge ${n.provider}">${PROVIDER_SHORT[n.provider].slice(0, 1)}</span>
+        <div class="task-main">
+          <div class="task-title"><strong>${esc(n.name)}</strong><span class="chip ${n.mode}">${n.mode === 'spot' ? 'Spot' : 'Static'}</span></div>
+          <div class="task-meta">${esc(PROVIDER_SHORT[n.provider])} · ${esc(n.region)} · ${{ cloud: '云监控 API', 'cloud+ssh': '云监控 API + SSH 补采', ssh: 'SSH 采集' }[n.source]}${n.checked_at ? ` · ${relTime(n.checked_at)}` : ''}</div>
+        </div>
+      </div>
+      <div class="mon-meters">
+        <div>${meter('CPU', l?.cpu_pct ?? null)}${sparkline(n.history, 'cpu_pct')}</div>
+        <div>${meter('内存', l?.mem_pct ?? null)}${sparkline(n.history, 'mem_pct')}</div>
+        <div>${meter('磁盘', l?.disk_pct ?? null)}${sparkline(n.history, 'disk_pct')}</div>
+      </div>
+      ${n.error ? `<div class="mon-note">${icon('warn', 13)}<span>${esc(n.error)}</span></div>` : ''}
+    </article>`;
+}
+
+function renderMonitor(): string {
+  const nodes = state.metrics?.nodes ?? [];
+  const interval = state.metrics?.interval_seconds ?? 60;
+  return `
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>节点监控</h2><p>每 ${interval} 秒采集一次，保留最近 60 次。竞价节点读取云厂商监控（内存和磁盘通常需要实例装有云监控 agent；云端没有时自动通过 SSH 补采，仍取不到才显示「无数据」）；常态节点没有云凭证，通过 SSH 读取 /proc 与 df。</p></div>
+        <div class="mon-actions"><button class="btn" id="btn-refresh-metrics">${icon('refresh', 14)} 立即采集</button></div>
+      </div>
+      ${nodes.length ? '' : '<p class="muted">没有运行中的节点。</p>'}
+    </section>
+    <div class="mon-grid">${nodes.map(renderMonitorCard).join('')}</div>
+  `;
+}
+
 function renderBilling(): string {
   const b = state.billing;
   const stats: Array<[string, string]> = [
@@ -1236,6 +1303,7 @@ function bindEvents(): void {
     state.view = el.dataset.view as View;
     state.confirmPanic = false;
     renderApp();
+    if (state.view === 'monitor') void api<MetricsSnapshot>('/metrics').then((m) => { state.metrics = m; renderApp(); }).catch(() => undefined);
   });
 
   on('#btn-new-task', 'click', () => focusComposer());
@@ -1599,6 +1667,14 @@ function bindEvents(): void {
   on('#btn-copy-remote-sub', 'click', () => {
     const url = state.clashBundle?.remote_subscription_url;
     if (url) void navigator.clipboard.writeText(url).then(() => toast('已复制远程订阅地址'));
+  });
+  on('#btn-refresh-metrics', 'click', (el) => {
+    void guarded(async () => {
+      (el as HTMLButtonElement).disabled = true;
+      el.innerHTML = `${icon('refresh', 14)} 采集中…`;
+      state.metrics = await api<MetricsSnapshot>('/metrics/refresh', { method: 'POST' });
+      renderApp();
+    });
   });
   on('#btn-sync-remote-sub', 'click', (el) => {
     void guarded(async () => {

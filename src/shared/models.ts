@@ -288,3 +288,32 @@ export interface OnboardStaticNodePayload {
   protocol: ProtocolStandard;
   monthly_fee_cny: number;
 }
+
+/** 单次采集的资源使用率 (百分比 0-100)；取不到的指标为 null，不做估算 */
+export interface MetricSample {
+  at: string;
+  cpu_pct: number | null;
+  mem_pct: number | null;
+  disk_pct: number | null;
+}
+
+export interface NodeMetricsView {
+  node_id: string;
+  name: string;
+  mode: NodeMode;
+  provider: CloudProviderType;
+  region: string;
+  /** cloud = 云厂商监控 API (竞价节点)；cloud+ssh = 云监控缺内存 / 磁盘时用 SSH 补采；ssh = 通过 SSH 定期采集 (常态节点) */
+  source: 'cloud' | 'cloud+ssh' | 'ssh';
+  latest: MetricSample | null;
+  /** 最近若干次采集，按时间升序 */
+  history: MetricSample[];
+  /** 最近一次采集失败 / 部分指标缺失的原因 */
+  error?: string;
+  checked_at?: string;
+}
+
+export interface MetricsSnapshot {
+  interval_seconds: number;
+  nodes: NodeMetricsView[];
+}

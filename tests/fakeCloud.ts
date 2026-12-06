@@ -31,7 +31,24 @@ export interface FakeCloudOptions {
   badAks?: string[];
   /** 余额接口无权限的 AK (子账号) */
   noBillingAks?: string[];
+  /** 云监控接口无权限的 AK */
+  noMonitorAks?: string[];
+  /** 云监控没有数据的指标名 (如未装监控 agent 时的内存 / 磁盘) */
+  metricGaps?: string[];
 }
+
+/** 云监控模拟值：CPU 12.5% / 内存 40% / 磁盘 55% */
+const FAKE_METRIC_VALUES: Record<string, number> = {
+  CPUUtilization: 12.5,
+  memory_usedutilization: 40,
+  diskusage_utilization: 55,
+  CPUUsage: 12.5,
+  MemUsage: 40,
+  CvmDiskUsage: 55,
+  CpuTotal: 12.5,
+  MemoryUsedUtilization: 40,
+  DiskUsageUtilization: 55,
+};
 
 function parseForm(s: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -67,6 +84,14 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
       case 'QueryAccountBalance':
         if (opts.noBillingAks?.includes(ak)) return err('NotAuthorized', 'You are not authorized to do this action.');
         return json({ Code: '200', Success: true, Data: { AvailableAmount: '1234.56', Currency: 'CNY' } });
+      case 'DescribeMetricLast': {
+        if (opts.noMonitorAks?.includes(ak)) return err('NoPermission', 'You are not authorized to query metrics.');
+        if (opts.metricGaps?.includes(p.MetricName)) return json({ Code: '200', Datapoints: '[]' });
+        const v = FAKE_METRIC_VALUES[p.MetricName];
+        // 磁盘按挂载点返回多个数据点
+        const points = p.MetricName === 'diskusage_utilization' ? [{ Average: 30 }, { Average: v }] : [{ Average: v }];
+        return json({ Code: '200', Datapoints: JSON.stringify(points.map((x) => ({ ...x, instanceId: JSON.parse(p.Dimensions)[0].instanceId }))) });
+      }
       case 'DescribeRegions':
         return json({
           Regions: {
@@ -215,6 +240,11 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
       case 'DescribeAccountBalance':
         if (opts.noBillingAks?.some((a) => auth.includes(`Credential=${a}/`))) return err('UnauthorizedOperation', 'no billing permission');
         return ok({ Balance: 50012, RealBalance: 50012 });
+      case 'GetMonitorData': {
+        if (opts.noMonitorAks?.some((a) => auth.includes(`Credential=${a}/`))) return err('UnauthorizedOperation', 'no monitor permission');
+        if (opts.metricGaps?.includes(body.MetricName)) return ok({ DataPoints: [{ Values: [null, null] }] });
+        return ok({ DataPoints: [{ Values: [99, FAKE_METRIC_VALUES[body.MetricName], null] }] });
+      }
       case 'DescribeRegions':
         return ok({
           RegionSet: [
@@ -306,12 +336,17 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
   }
 
   // ------------------------------------------------------------------ 火山引擎
-  function volc(p: Record<string, string>, auth: string): Response {
+  function volc(p: Record<string, string>, auth: string, jsonBody: any = {}): Response {
     const err = (Code: string, Message = '') => json({ ResponseMetadata: { Error: { Code, Message } } }, 400);
     const ok = (o: Record<string, unknown>) => json({ ResponseMetadata: { Action: p.Action }, Result: o });
     if (opts.badAks?.some((a) => auth.includes(`Credential=${a}/`))) return err('InvalidAccessKey', 'AccessKey invalid');
     const region = /Credential=[^/]+\/\d{8}\/([^/]+)\//.exec(auth)?.[1] ?? '';
     switch (p.Action) {
+      case 'GetMetricData': {
+        if (opts.noMonitorAks?.some((a) => auth.includes(`Credential=${a}/`))) return err('AccessDenied', 'no monitor permission');
+        if (opts.metricGaps?.includes(jsonBody.MetricName)) return ok({ MetricDataResults: [{ DataPoints: [] }] });
+        return ok({ MetricDataResults: [{ DataPoints: [{ Timestamp: 1, Value: 99 }, { Timestamp: 2, Value: FAKE_METRIC_VALUES[jsonBody.MetricName] }] }] });
+      }
       case 'QueryBalanceAcct':
         if (opts.noBillingAks?.some((a) => auth.includes(`Credential=${a}/`))) return err('AccessDenied', 'no permission');
         return ok({ AvailableBalance: '88.80', CashBalance: '88.80' });
@@ -410,9 +445,11 @@ export function makeFakeCloud(opts: FakeCloudOptions = {}) {
       return tencent(action, headers['X-TC-Region'] ?? '', payload, headers.Authorization ?? '');
     }
     if (u.hostname === 'open.volcengineapi.com') {
-      const p = { ...parseForm(u.search.slice(1)), ...(init.method === 'POST' ? parseForm(body) : {}) };
-      calls.push({ provider: 'volcengine', host: u.hostname, action: p.Action, params: p, headers, url });
-      return volc(p, headers.Authorization ?? '');
+      const isJson = body.startsWith('{');
+      const jsonBody = isJson ? JSON.parse(body) : {};
+      const p = { ...parseForm(u.search.slice(1)), ...(init.method === 'POST' && !isJson ? parseForm(body) : {}) };
+      calls.push({ provider: 'volcengine', host: u.hostname, action: p.Action, params: isJson ? { ...p, ...jsonBody } : p, headers, url });
+      return volc(p, headers.Authorization ?? '', jsonBody);
     }
     return new Response('{}', { status: 404 });
   };

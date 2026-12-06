@@ -93,7 +93,15 @@ description: This skill should be used when the user wants to apply for, provisi
 ```
 - 返回 `cloud_cascaded: false` 与 `cloud_error` 表示云端释放失败，节点仍保留在本地；先把错误告诉用户。只有用户确认实例已在控制台手动释放（或确认放弃管理）后才用 `--force`，否则实例会继续计费。
 
-### 9. 查询费用与审计流水
+### 9. 查看节点 CPU / 内存 / 磁盘
+```bash
+./bin/noship metrics --json            # 读取最近一次采集
+./bin/noship metrics --refresh --json  # 立即采集一次
+```
+- 竞价节点读云监控 API，常态节点通过 SSH 采集。取不到的指标为 `null`，回答时说"无数据"，不要说成 0。
+- 内存和磁盘通常需要实例上装有云厂商监控 agent；子账号没有监控读权限时，`error` 字段会给出厂商返回的原因，如实转述。
+
+### 10. 查询费用与审计流水
 ```bash
 ./bin/noship billing --json
 ```

@@ -152,6 +152,30 @@ export class CloudApi {
     return data.Response ?? {};
   }
 
+  /** 火山引擎 JSON 请求体风格 (如 VolcObserve 监控)：Action / Version 在 query，参数放 POST JSON */
+  async volcJson(service: string, version: string, action: string, body: unknown, region: string): Promise<any> {
+    const payload = JSON.stringify(body ?? {});
+    const label = `火山引擎 ${action}`;
+    const req = buildVolcengineRequest(this.ak, this.sk, {
+      service,
+      region,
+      method: 'POST',
+      query: { Action: action, Version: version },
+      body: payload,
+    });
+    const data = await requestJson(
+      this.fetchImpl,
+      req.url,
+      { method: 'POST', headers: { ...req.headers, 'Content-Type': 'application/json' }, body: payload },
+      this.timeoutMs,
+      label
+    );
+    const err = data?.ResponseMetadata?.Error;
+    if (err) throw new CloudApiError(label, String(err.Code), this.scrub(String(err.Message ?? '')));
+    if (data.__httpStatus >= 400) throw new CloudApiError(label, `HTTP${data.__httpStatus}`, '');
+    return data.Result ?? {};
+  }
+
   /** 火山引擎 (ECS / VPC / Billing)，参数按 RPC 规则展开到 query */
   async volc(
     service: string,
