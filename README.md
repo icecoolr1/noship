@@ -9,6 +9,8 @@ No-Ship (无舰) is a zero-dependency, pure TypeScript desktop client that orche
 
 > The name is a tribute to the *No-Ship* of Frank Herbert's *Dune*: a vessel that travels folded space unseen.
 
+> **Early pre-release (v0.0.1).** The project is in an early stage and still has known bugs; interfaces and data formats may change without notice.
+
 ---
 
 ## Disclaimer
