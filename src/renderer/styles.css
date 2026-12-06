@@ -1108,6 +1108,21 @@ select optgroup {
   transform: translateX(12px);
 }
 
+.launch-cli-line {
+  margin: 10px 0 14px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.launch-cli-line code {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  white-space: normal;
+  word-break: break-all;
+  user-select: all;
+}
+
 .launch-foot {
   display: flex;
   align-items: center;

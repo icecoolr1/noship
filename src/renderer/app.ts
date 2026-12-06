@@ -671,6 +671,7 @@ function renderLaunchPanel(): string {
         </div>
         <button class="btn sm" id="c-toggle">收起</button>
       </div>
+      <p class="launch-cli-line">CLI：<code id="launch-cli">${esc(launchCli())}</code></p>
 
       <div class="launch-grid">
         <div class="field">
@@ -769,7 +770,9 @@ function noCredHint(noCred: boolean, err?: string): string {
 
 function launchCli(): string {
   const effType = effectiveInstanceType();
-  return `./bin/noship up --provider ${state.provider} --region ${state.region}${effType ? ` --type ${effType}` : ''} --count ${state.count} --protocol ${state.protocol} --ttl ${state.ttl} --budget ${state.budget}${state.autoReplenish ? '' : ' --no-auto-replenish'}`;
+  const creds = providerCreds();
+  const credArg = state.credentialId && creds.length > 1 && creds[0]?.id !== state.credentialId ? ` --cred-id ${state.credentialId}` : '';
+  return `./bin/noship up --provider ${state.provider}${credArg} --region ${state.region}${effType ? ` --type ${effType}` : ''} --count ${state.count} --protocol ${state.protocol} --ttl ${state.ttl} --budget ${state.budget}${state.autoReplenish ? '' : ' --no-auto-replenish'}`;
 }
 
 function isMainland(region: string): boolean {
@@ -1183,6 +1186,7 @@ function bindEvents(): void {
   on('#c-cred', 'change', (el) => {
     state.credentialId = (el as HTMLSelectElement).value;
     void loadRegions(state.provider);
+    renderApp();
   });
   on('#c-refresh-regions', 'click', () => void loadRegions(state.provider, true));
   on('#c-refresh-types', 'click', () => void loadInstanceTypes(state.customTypeMode ? state.customType.trim() : '', true));
@@ -1231,13 +1235,19 @@ function bindEvents(): void {
     state.ttl = Number((el as HTMLSelectElement).value) || 7200;
     renderApp();
   });
+  const syncLaunchCli = (): void => {
+    const cli = document.getElementById('launch-cli');
+    if (cli) cli.textContent = launchCli();
+  };
   on('#c-count', 'input', (el) => {
     const n = Number((el as HTMLInputElement).value);
     if (n >= 1 && n <= 10) state.count = n;
+    syncLaunchCli();
   });
   on('#c-budget', 'input', (el) => {
     const n = Number((el as HTMLInputElement).value);
     if (n >= 1) state.budget = n;
+    syncLaunchCli();
   });
   on('#c-count', 'change', (el) => {
     state.count = Math.max(1, Math.min(10, Number((el as HTMLInputElement).value) || 1));
