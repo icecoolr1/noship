@@ -17,11 +17,26 @@ import type {
   SpotQuote,
 } from '../shared/models.js';
 import { renderQrSvg } from './qrcode.js';
+import { keyToSequence, TerminalEmulator } from './terminal.js';
 
-type View = 'tasks' | 'static' | 'vault' | 'clash' | 'billing';
+type View = 'tasks' | 'static' | 'terminal' | 'vault' | 'clash' | 'billing';
 type ThemePref = 'system' | 'dark' | 'light';
 
+interface TermState {
+  nodeId: string;
+  status: 'idle' | 'connecting' | 'open' | 'closed';
+  sessionId: string;
+  token: string;
+  nodeName: string;
+  emu: TerminalEmulator | null;
+  abort: AbortController | null;
+  sending: Promise<void>;
+  paintQueued: boolean;
+  message: string;
+}
+
 interface AppState {
+  term: TermState;
   view: View;
   daemonOnline: boolean;
   loadedOnce: boolean;
@@ -93,6 +108,7 @@ const PROTOCOLS: Array<{ id: ProtocolStandard; label: string; hint: string }> = 
 const TTL_OPTIONS = [3600, 7200, 14400, 28800, 86400];
 
 const state: AppState = {
+  term: { nodeId: '', status: 'idle', sessionId: '', token: '', nodeName: '', emu: null, abort: null, sending: Promise.resolve(), paintQueued: false, message: '' },
   view: 'tasks',
   daemonOnline: false,
   loadedOnce: false,
@@ -477,6 +493,7 @@ function renderApp(): void {
   restoreForm(root, snap, sameView);
   lastRenderedView = state.view;
   bindEvents();
+  if (state.view === 'terminal') paintTerminal();
   if (state.view === 'billing' && !state.auditLoaded && !state.auditLoading) void loadAudits({ reset: true });
 }
 
@@ -486,6 +503,7 @@ function renderSidebar(): string {
   const nav: Array<{ id: View; label: string; icon: string; count?: number; alert?: boolean }> = [
     { id: 'tasks', label: '竞价节点', icon: 'tasks', count: state.nodes.length, alert: attention > 0 },
     { id: 'static', label: '常态节点', icon: 'server' },
+    { id: 'terminal', label: '终端', icon: 'terminal' },
     { id: 'vault', label: '凭证', icon: 'key', count: state.credentials.length },
     { id: 'clash', label: '订阅', icon: 'link' },
     { id: 'billing', label: '账单', icon: 'chart' },
@@ -535,6 +553,7 @@ function renderHeader(): string {
   const titles: Record<View, [string, string]> = {
     tasks: ['竞价节点', '每个节点即一个任务 · UI / CLI / AI Skill 实时同步'],
     static: ['常态节点', '纳管包年包月主机 · 仅密钥登录 · 密钥纳管即轮换'],
+    terminal: ['终端', '通过 SSH 登录节点 · 密钥只在连接瞬间解密 · 仅限本机访问'],
     vault: ['凭证', 'AK/SK 盲写封存 · 硬件指纹绑定 · 无导出接口'],
     clash: ['订阅', 'Clash Verge Rev / Mihomo 标准 · 桌面端与移动端'],
     billing: ['账单', '实时计费 · 回收自愈与自沉审计'],
@@ -563,6 +582,8 @@ function renderView(): string {
       return renderTasks();
     case 'static':
       return renderStatic();
+    case 'terminal':
+      return renderTerminal();
     case 'vault':
       return renderVault();
     case 'clash':
@@ -1151,6 +1172,164 @@ function renderAuditPanel(): string {
     </section>
 `;
 }
+function renderTerminal(): string {
+  const t = state.term;
+  const nodes = state.nodes.filter((n) => n.status === 'running' && n.public_ip);
+  const sel = nodes.find((n) => n.id === t.nodeId)?.id ?? nodes[0]?.id ?? '';
+  const live = t.status === 'open' || t.status === 'connecting';
+  const statusText = { idle: '未连接', connecting: '连接中…', open: `已连接 ${t.nodeName}`, closed: '已断开' }[t.status];
+  return `
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>节点终端</h2><p>通过系统 ssh 登录节点（竞价节点的 SSH 端口已在安全组放行；常态节点需自行放行）。窗口大小在连接时确定；全屏程序（vim 等）支持有限。空闲 15 分钟自动断开。</p></div>
+      </div>
+      <div class="term-bar">
+        <select id="term-node" ${live ? 'disabled' : ''}>
+          ${nodes.length ? nodes.map((n) => `<option value="${esc(n.id)}" ${n.id === sel ? 'selected' : ''}>${esc(n.name)} · ${esc(n.public_ip)} · ${n.mode === 'spot' ? 'Spot' : 'Static'}</option>`).join('') : '<option value="">没有运行中的节点</option>'}
+        </select>
+        ${live ? `<button class="btn" id="term-disconnect">${icon('bolt', 14)} 断开</button>` : `<button class="btn" id="term-connect" ${nodes.length ? '' : 'disabled'}>${icon('terminal', 14)} 连接</button>`}
+        <span class="term-status ${t.status}">${statusText}</span>
+      </div>
+      ${t.message ? `<div class="mon-note">${icon('warn', 13)}<span>${esc(t.message)}</span></div>` : ''}
+    </section>
+    <div class="term-wrap">
+      <div id="term-screen" class="term"></div>
+      <textarea id="term-input" class="term-input" aria-label="终端输入" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+    </div>
+  `;
+}
+
+function paintTerminal(): void {
+  const el = document.getElementById('term-screen');
+  const t = state.term;
+  if (!el) return;
+  el.innerHTML = t.emu ? t.emu.renderHtml() : '<div class="term-empty">选择节点后点击「连接」</div>';
+  // 保持光标所在行可见 (屏幕下方是固定行数的空白，不能直接滚到底)
+  const cur = el.querySelector<HTMLElement>('.t-cursor');
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function schedulePaint(): void {
+  const t = state.term;
+  if (t.paintQueued) return;
+  t.paintQueued = true;
+  requestAnimationFrame(() => {
+    t.paintQueued = false;
+    if (state.view === 'terminal') paintTerminal();
+  });
+}
+
+function termSend(data: string): void {
+  const t = state.term;
+  if (t.status !== 'open' || !data) return;
+  const { sessionId, token } = t;
+  t.sending = t.sending.then(async () => {
+    try {
+      await fetch(`${API_BASE}/terminal/sessions/${sessionId}/input`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Terminal-Token': token },
+        body: JSON.stringify({ data }),
+      });
+    } catch {
+      /* 连接断开由输出流负责提示 */
+    }
+  });
+}
+
+function measureTerminal(): { cols: number; rows: number } {
+  const el = document.getElementById('term-screen');
+  if (!el) return { cols: 100, rows: 30 };
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+  probe.textContent = 'M'.repeat(20);
+  el.appendChild(probe);
+  const cw = probe.getBoundingClientRect().width / 20 || 8;
+  probe.remove();
+  const cs = getComputedStyle(el);
+  const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4;
+  return { cols: Math.max(40, Math.min(240, Math.floor(inner / cw))), rows: 28 };
+}
+
+async function termConnect(): Promise<void> {
+  const t = state.term;
+  const sel = (document.getElementById('term-node') as HTMLSelectElement | null)?.value || t.nodeId;
+  if (!sel) return;
+  t.nodeId = sel;
+  t.status = 'connecting';
+  t.message = '';
+  renderApp();
+  const { cols, rows } = measureTerminal();
+  try {
+    const r = await api<{ session_id: string; token: string; node_name: string }>('/terminal/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ node_id: sel, cols, rows }),
+    });
+    t.sessionId = r.session_id;
+    t.token = r.token;
+    t.nodeName = r.node_name;
+    t.emu = new TerminalEmulator(cols, rows);
+    t.status = 'open';
+    renderApp();
+    document.getElementById('term-input')?.focus();
+    void termReadStream(r.session_id, r.token);
+  } catch (err) {
+    t.status = 'closed';
+    t.message = (err as Error).message;
+    renderApp();
+  }
+}
+
+async function termReadStream(sessionId: string, token: string): Promise<void> {
+  const t = state.term;
+  const ctl = new AbortController();
+  t.abort = ctl;
+  const decoder = new TextDecoder('utf-8');
+  let buf = '';
+  let exitCode: string | null = null;
+  try {
+    const resp = await fetch(`${API_BASE}/terminal/sessions/${sessionId}/stream`, { headers: { 'X-Terminal-Token': token }, signal: ctl.signal });
+    if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+    const reader = resp.body.getReader();
+    const textDecoder = new TextDecoder('utf-8');
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const frame = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const isExit = frame.startsWith('event: exit');
+        const data = frame.split('\n').find((l) => l.startsWith('data: '))?.slice(6) ?? '';
+        if (isExit) exitCode = data;
+        else if (data && t.emu) {
+          const bin = atob(data);
+          const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+          t.emu.write(textDecoder.decode(bytes, { stream: true }));
+          schedulePaint();
+        }
+      }
+    }
+  } catch (err) {
+    if ((err as Error).name !== 'AbortError') t.message = `连接中断: ${(err as Error).message}`;
+  }
+  if (t.sessionId === sessionId) {
+    t.status = 'closed';
+    if (exitCode !== null && exitCode !== '0') t.message = `会话已结束 (exit ${exitCode})；如果没有任何输出，请确认节点 SSH 端口可达`;
+    renderApp();
+  }
+}
+
+function termDisconnect(): void {
+  const t = state.term;
+  if (t.sessionId && t.token) {
+    void fetch(`${API_BASE}/terminal/sessions/${t.sessionId}`, { method: 'DELETE', headers: { 'X-Terminal-Token': t.token } }).catch(() => undefined);
+  }
+  t.abort?.abort();
+  t.status = 'closed';
+  renderApp();
+}
+
 function renderBilling(): string {
   const b = state.billing;
   const stats: Array<[string, string]> = [
@@ -1531,6 +1710,30 @@ function bindEvents(): void {
     const url = state.clashBundle?.remote_subscription_url;
     if (url) void navigator.clipboard.writeText(url).then(() => toast('已复制远程订阅地址'));
   });
+  on('#term-connect', 'click', () => void termConnect());
+  on('#term-disconnect', 'click', () => termDisconnect());
+  on('#term-node', 'change', (el) => {
+    state.term.nodeId = (el as HTMLSelectElement).value;
+  });
+  on('#term-screen', 'click', () => document.getElementById('term-input')?.focus());
+  on('#term-input', 'keydown', (el, ev) => {
+    const kev = ev as KeyboardEvent;
+    if (kev.isComposing || kev.key === 'Process') return;
+    const seq = keyToSequence(kev);
+    if (seq !== null) {
+      kev.preventDefault();
+      termSend(seq);
+    }
+  });
+  const flushTermInput = (el: HTMLElement, ev: Event): void => {
+    if ((ev as InputEvent).isComposing) return;
+    const ta = el as HTMLTextAreaElement;
+    if (!ta.value) return;
+    termSend(ta.value);
+    ta.value = '';
+  };
+  on('#term-input', 'input', flushTermInput);
+  on('#term-input', 'compositionend', flushTermInput);
   on('#btn-sync-remote-sub', 'click', (el) => {
     void guarded(async () => {
       (el as HTMLButtonElement).disabled = true;
@@ -1634,6 +1837,8 @@ document.addEventListener('DOMContentLoaded', () => {
   window.setInterval(() => {
     const active = document.activeElement?.tagName;
     if (state.busy || active === 'SELECT') return;
+    // 终端打开时不整页重绘，避免打断输入；离开终端页或断开后恢复
+    if (state.view === 'terminal' && state.term.status === 'open') return;
     void refreshAll();
   }, 3000);
 });

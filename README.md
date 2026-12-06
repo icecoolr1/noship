@@ -85,6 +85,8 @@ The UI is currently in Chinese. The screenshots below use a simulated cloud (no 
 
 ![Credentials page](docs/screenshots/credentials.png)
 
+**Terminal** — log in to a running node from the client and use a shell on a page. It runs the system `ssh -tt` with the node's own key (decrypted only while connecting, never sent to the page), so the node's SSH port must be reachable from your machine. The local service only accepts the terminal from loopback with a matching `Host` / `Origin` and a random per-session token; sessions are closed after 15 idle minutes or when the node is destroyed. Full-screen programs such as `vim` are only partly supported. It is a UI feature and is intentionally not exposed through the CLI or the AI Skill.
+
 **Billing** — running burn rate, estimated cost per cloud, account balance and the audit log of destroyed nodes.
 
 ![Billing page](docs/screenshots/billing.png)

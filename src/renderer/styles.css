@@ -30,6 +30,22 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --qr-fg: #101114;
   --qr-bg: #ffffff;
+  --ansi-0: #6b7075;
+  --ansi-1: #f28b82;
+  --ansi-2: #81c995;
+  --ansi-3: #fdd663;
+  --ansi-4: #8ab4f8;
+  --ansi-5: #c58af9;
+  --ansi-6: #78d9ec;
+  --ansi-7: #bdc1c6;
+  --ansi-8: #80868b;
+  --ansi-9: #ff9e97;
+  --ansi-10: #a8dab5;
+  --ansi-11: #fde293;
+  --ansi-12: #aecbfa;
+  --ansi-13: #d7aefb;
+  --ansi-14: #a1e4f2;
+  --ansi-15: #e8eaed;
   --radius: 14px;
   --radius-sm: 9px;
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -63,6 +79,22 @@
   --shadow-sm: 0 1px 2px rgba(30, 40, 60, 0.08);
   --qr-fg: #1f1f1f;
   --qr-bg: #ffffff;
+  --ansi-0: #3c4043;
+  --ansi-1: #d93025;
+  --ansi-2: #188038;
+  --ansi-3: #b06000;
+  --ansi-4: #1a73e8;
+  --ansi-5: #9334e6;
+  --ansi-6: #007b83;
+  --ansi-7: #80868b;
+  --ansi-8: #5f6368;
+  --ansi-9: #c5221f;
+  --ansi-10: #0d652d;
+  --ansi-11: #8a4b00;
+  --ansi-12: #174ea6;
+  --ansi-13: #7627bb;
+  --ansi-14: #00636a;
+  --ansi-15: #1f1f1f;
 }
 
 @media (prefers-color-scheme: light) {
@@ -93,6 +125,22 @@
     --shadow-sm: 0 1px 2px rgba(30, 40, 60, 0.08);
     --qr-fg: #1f1f1f;
     --qr-bg: #ffffff;
+  --ansi-0: #3c4043;
+  --ansi-1: #d93025;
+  --ansi-2: #188038;
+  --ansi-3: #b06000;
+  --ansi-4: #1a73e8;
+  --ansi-5: #9334e6;
+  --ansi-6: #007b83;
+  --ansi-7: #80868b;
+  --ansi-8: #5f6368;
+  --ansi-9: #c5221f;
+  --ansi-10: #0d652d;
+  --ansi-11: #8a4b00;
+  --ansi-12: #174ea6;
+  --ansi-13: #7627bb;
+  --ansi-14: #00636a;
+  --ansi-15: #1f1f1f;
   }
 }
 
@@ -1877,3 +1925,237 @@ html.shell-mac .header {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---- terminal ---- */
+.term-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.term-bar select {
+  min-width: 260px;
+  max-width: 100%;
+}
+
+.term-status {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.term-status.open {
+  color: var(--ok);
+}
+
+.term-wrap {
+  position: relative;
+}
+
+.term {
+  min-height: 420px;
+  max-height: 64vh;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: pre;
+  cursor: text;
+}
+
+.term > div {
+  min-height: 1.3em;
+}
+
+.term-empty {
+  color: var(--text-3);
+  font-family: var(--font);
+}
+
+.term-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  resize: none;
+}
+
+.term-input:focus + .term,
+.term-wrap:focus-within .term {
+  border-color: var(--accent);
+}
+
+.t-cursor {
+  background: var(--text);
+  color: var(--surface-2);
+}
+
+.term-wrap:not(:focus-within) .t-cursor {
+  background: transparent;
+  outline: 1px solid var(--text-3);
+  outline-offset: -1px;
+  color: inherit;
+}
+
+.t-bold {
+  font-weight: 700;
+}
+
+.t-dim {
+  opacity: 0.65;
+}
+
+.t-ul {
+  text-decoration: underline;
+}
+
+.t-wide {
+  display: inline-block;
+  width: 2ch;
+}
+
+.t-fg-default-bg {
+  color: var(--surface-2);
+}
+
+.t-bg-default-fg {
+  background: var(--text);
+}
+.t-fg-p0 {
+  color: var(--ansi-0);
+}
+
+.t-bg-p0 {
+  background: var(--ansi-0);
+}
+
+.t-fg-p1 {
+  color: var(--ansi-1);
+}
+
+.t-bg-p1 {
+  background: var(--ansi-1);
+}
+
+.t-fg-p2 {
+  color: var(--ansi-2);
+}
+
+.t-bg-p2 {
+  background: var(--ansi-2);
+}
+
+.t-fg-p3 {
+  color: var(--ansi-3);
+}
+
+.t-bg-p3 {
+  background: var(--ansi-3);
+}
+
+.t-fg-p4 {
+  color: var(--ansi-4);
+}
+
+.t-bg-p4 {
+  background: var(--ansi-4);
+}
+
+.t-fg-p5 {
+  color: var(--ansi-5);
+}
+
+.t-bg-p5 {
+  background: var(--ansi-5);
+}
+
+.t-fg-p6 {
+  color: var(--ansi-6);
+}
+
+.t-bg-p6 {
+  background: var(--ansi-6);
+}
+
+.t-fg-p7 {
+  color: var(--ansi-7);
+}
+
+.t-bg-p7 {
+  background: var(--ansi-7);
+}
+
+.t-fg-p8 {
+  color: var(--ansi-8);
+}
+
+.t-bg-p8 {
+  background: var(--ansi-8);
+}
+
+.t-fg-p9 {
+  color: var(--ansi-9);
+}
+
+.t-bg-p9 {
+  background: var(--ansi-9);
+}
+
+.t-fg-p10 {
+  color: var(--ansi-10);
+}
+
+.t-bg-p10 {
+  background: var(--ansi-10);
+}
+
+.t-fg-p11 {
+  color: var(--ansi-11);
+}
+
+.t-bg-p11 {
+  background: var(--ansi-11);
+}
+
+.t-fg-p12 {
+  color: var(--ansi-12);
+}
+
+.t-bg-p12 {
+  background: var(--ansi-12);
+}
+
+.t-fg-p13 {
+  color: var(--ansi-13);
+}
+
+.t-bg-p13 {
+  background: var(--ansi-13);
+}
+
+.t-fg-p14 {
+  color: var(--ansi-14);
+}
+
+.t-bg-p14 {
+  background: var(--ansi-14);
+}
+
+.t-fg-p15 {
+  color: var(--ansi-15);
+}
+
+.t-bg-p15 {
+  background: var(--ansi-15);
+}
+

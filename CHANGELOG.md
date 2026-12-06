@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A "Terminal" page to log in to a running spot or static node from the client. It runs the system `ssh -tt` with the node's own key; the key is decrypted only while connecting. The terminal API (`/api/v1/terminal/*`) accepts loopback connections only, requires a matching `Host` / `Origin` and a random per-session token, allows at most 5 sessions, and closes a session after 15 idle minutes or when its node is destroyed. Colors use the theme variables (light and dark). Full-screen programs such as `vim` are only partly supported; this is not exposed through the CLI or the AI Skill ([#7](https://github.com/icecoolr1/noship/issues/7)).
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
