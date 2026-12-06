@@ -127,6 +127,14 @@ export class NodeProvisioner {
     }
   }
 
+  /** 续期：把节点内的超时关机兜底推迟到 seconds 秒之后 (先建新定时器，再停掉旧的，中途失败不会失去兜底) */
+  async rescheduleShutdown(target: Omit<SshTarget, 'privateKey'>, sealedKey: EncryptedEnvelope, nodeId: string, seconds: number): Promise<void> {
+    const r = await this.runOnNode(target, sealedKey, nodeId, buildRescheduleShutdownScript(seconds), 60000);
+    if (r.code !== 0 || !r.stdout.includes(RESCHEDULE_MARKER)) {
+      throw new Error(`节点内关机定时器更新失败 (退出码 ${r.code}): ${tail(r.stderr || r.stdout)}`);
+    }
+  }
+
   /** 用节点专属密钥 SSH 执行脚本 (私钥只在本次调用期间解密) */
   async runOnNode(
     target: Omit<SshTarget, 'privateKey'>,
@@ -151,6 +159,26 @@ export class NodeProvisioner {
       zeroBuffer(pem);
     }
   }
+}
+
+const RESCHEDULE_MARKER = 'noship-poweroff-rescheduled';
+
+function buildRescheduleShutdownScript(seconds: number): string {
+  const secs = Math.max(60, Math.floor(seconds));
+  return [
+    'set -e',
+    'U="noship-poweroff-$(date +%s)"',
+    `systemd-run --unit="$U" --on-active=${secs}s /sbin/poweroff >/dev/null`,
+    // 旧定时器 (创建节点时的 run-uNNN 或上一次续期的 noship-poweroff-*) 都是执行 poweroff 的 transient 单元
+    'for f in /run/systemd/transient/*.service; do',
+    '  [ -e "$f" ] || continue',
+    '  grep -q poweroff "$f" || continue',
+    '  n=$(basename "$f" .service)',
+    '  [ "$n" = "$U" ] && continue',
+    '  systemctl stop "$n.timer" "$n.service" 2>/dev/null || true',
+    'done',
+    `echo ${RESCHEDULE_MARKER}`,
+  ].join('\n');
 }
 
 function tail(s: string): string {

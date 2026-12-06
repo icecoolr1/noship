@@ -301,6 +301,24 @@ export const tencentDriver: CloudDriver = {
     };
   },
 
+  async extendLifetime(api, spec) {
+    // 同一实例只能有一个定时销毁任务：先查出并删除旧任务，再导入新时间；导入失败时尽量恢复旧任务
+    const found = await api.tencent('cvm', CVM_V, 'DescribeInstancesActionTimer', { InstanceIds: [spec.instanceId], StatusList: ['UNDO'] }, spec.region);
+    const timers: Array<{ ActionTimerId?: string; ActionTime?: string }> = (found?.ActionTimers ?? []).filter((t: { ActionTimerId?: string }) => t?.ActionTimerId);
+    if (timers.length) {
+      await api.tencent('cvm', CVM_V, 'DeleteInstancesActionTimer', { ActionTimerIds: timers.map((t) => String(t.ActionTimerId)) }, spec.region);
+    }
+    const importAt = (at: string): Promise<unknown> =>
+      api.tencent('cvm', CVM_V, 'ImportInstancesActionTimer', { InstanceIds: [spec.instanceId], ActionTimer: { TimerAction: 'TerminateInstances', ActionTime: at } }, spec.region);
+    try {
+      await importAt(isoUtcSeconds(spec.releaseAt));
+    } catch (err) {
+      const old = timers[0]?.ActionTime;
+      if (old && new Date(old).getTime() > Date.now() + 6 * 60 * 1000) await importAt(old).catch(() => undefined);
+      throw err;
+    }
+  },
+
   async terminate(api, spec) {
     try {
       await api.tencent('cvm', CVM_V, 'TerminateInstances', { InstanceIds: [spec.instanceId] }, spec.region);
