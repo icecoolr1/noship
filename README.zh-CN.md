@@ -149,6 +149,7 @@ open dist/mac/No-Ship.app     # macOS
 | --- | --- | --- | --- |
 | **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
 | **写**（拉起与释放） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
+| **写，可选**（竞价节点静默安装云监控插件） | `InstallMonitoringAgent`（云监控；RAM 权限点名为 `cms:InstallMonitoringAgent`） | 不涉及 | 不涉及 |
 
 说明：
 

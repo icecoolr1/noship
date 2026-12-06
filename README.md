@@ -149,6 +149,7 @@ Credentials are created by you in the cloud provider's console. **Before adding 
 | --- | --- | --- | --- |
 | **Read only** (validate, regions, types, prices, stock, status, balance) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeVSwitches`, `DescribeSecurityGroups`, `QueryAccountBalance` (optional) | `DescribeRegions`, `DescribeZoneInstanceConfigInfos`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `DescribeAccountBalance` (optional) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `QueryBalanceAcct` (optional) |
 | **Write** (launch and release) | `RunInstances`, `DeleteInstances`, `CreateVpc`, `CreateVSwitch`, `CreateSecurityGroup`, `AuthorizeSecurityGroup`, `RevokeSecurityGroup` | `RunInstances`, `TerminateInstances`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `CreateSecurityGroupPolicies`, `DeleteSecurityGroupPolicies` | `RunInstances`, `DeleteInstance`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` |
+| **Write, optional** (silent CloudMonitor agent install on spot nodes) | `InstallMonitoringAgent` (CloudMonitor; the RAM permission is named `cms:InstallMonitoringAgent`) | n/a | n/a |
 
 Notes:
 
