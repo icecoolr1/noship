@@ -33,13 +33,14 @@ import { buildTerminalSshArgs, type TerminalProcess, type TerminalSpawner } from
 const STATIC_IP = '203.0.113.50';
 
 /** 假 SSH：记录脚本并按脚本内容返回成功输出 */
-function makeFakeSsh(opts: { fail?: boolean } = {}) {
+function makeFakeSsh(opts: { fail?: boolean; failReschedule?: boolean } = {}) {
   const scripts: Array<{ host: string; user: string; script: string; keyHead: string }> = [];
   const runner: SshRunner = async (target, script) => {
     scripts.push({ host: target.host, user: target.user, script, keyHead: target.privateKey.toString('utf8').split('\n')[0] });
     if (opts.fail) return { code: 255, stdout: '', stderr: 'ssh: connect to host port 22: Connection refused' };
     if (script.includes('systemctl is-active')) return { code: 0, stdout: 'active\n', stderr: '' };
     if (script.includes('authorized_keys.noship.new')) return { code: 0, stdout: 'noship-rotated\n', stderr: '' };
+    if (script.includes('noship-poweroff-rescheduled')) return { code: opts.failReschedule ? 1 : 0, stdout: opts.failReschedule ? '' : 'noship-poweroff-rescheduled\n', stderr: opts.failReschedule ? 'systemd-run: failed' : '' };
     return { code: 0, stdout: 'noship-installed\n', stderr: '' };
   };
   return { runner, scripts };
@@ -424,6 +425,108 @@ test('常态节点：SSH 失败时报错且不入库', async () => {
     assert.equal(r.status, 400);
     assert.match(r.data.error, /SSH 部署失败/);
     assert.equal((await t.call<{ nodes: NodePublicView[] }>('/nodes')).data.nodes.length, 0);
+  } finally {
+    t.close();
+  }
+});
+
+test('竞价节点续期：节点内关机定时器 + 云端定时释放 (阿里云 / 腾讯云) + 本地到期时间，失败不改到期时间', async () => {
+  const cloud = makeFakeCloud();
+  const ssh = makeFakeSsh();
+  const t = await startController({ fetch: cloud.fetch, ssh: ssh.runner });
+  try {
+    const launch = async (provider: string, ak: string, sk: string, region: string) => {
+      const cred = await t.call<CredentialView>('/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ provider, default_region: region, access_key: ak, secret_key: sk }),
+      });
+      const r = await t.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+        method: 'POST',
+        body: JSON.stringify({ credential_id: cred.data.id, region, count: 1, protocol: 'vless-reality', ttl_seconds: 3600, name_prefix: provider }),
+      });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      return r.data.nodes[0];
+    };
+    const ali = await launch('aliyun', 'LTAI5tExtendKey01', 'AliyunExtendSecret01', 'cn-hongkong');
+    const tx = await launch('tencent', 'AKIDExtendKey0002', 'TencentExtendSecret02', 'ap-hongkong');
+    const extend = (id: string, add: unknown) =>
+      t.call<NodePublicView & { error?: string }>(`/nodes/${id}/extend`, { method: 'POST', body: JSON.stringify({ add_seconds: add }) });
+    const expiresOf = (id: string): number => {
+      const rec = t.controller.vault.getNodeRecord(id);
+      return new Date(rec?.expires_at ?? 0).getTime();
+    };
+
+    // 未就绪的节点不能续期
+    const early = await extend(ali.id, 3600);
+    assert.equal(early.status, 400);
+    assert.match(early.data.error ?? '', /尚未就绪/);
+
+    cloud.bootAll();
+    for (const n of [ali, tx]) t.controller.billing.markForSync(n.id);
+    await t.controller.billing.tick();
+
+    // 参数校验
+    for (const bad of [0, 60, 8 * 24 * 3600, 'x', 1.5]) assert.equal((await extend(ali.id, bad)).status, 400, `add_seconds=${bad}`);
+
+    // 阿里云：续期 1 小时
+    const aliBefore = expiresOf(ali.id);
+    const ttlBefore = t.controller.vault.getNodeRecord(ali.id)!.ttl_seconds;
+    const r1 = await extend(ali.id, 3600);
+    assert.equal(r1.status, 200, JSON.stringify(r1.data));
+    assert.equal(expiresOf(ali.id), aliBefore + 3600_000);
+    assert.equal(t.controller.vault.getNodeRecord(ali.id)!.ttl_seconds, ttlBefore + 3600);
+    assert.ok(r1.data.remaining_ttl_seconds > 7000 && r1.data.remaining_ttl_seconds <= 7200);
+    assert.equal(cloud.instances.get(ali.cloud_instance_id)!.releaseAt, new Date(aliBefore + 3600_000 + 600_000).toISOString().replace(/\.\d{3}Z$/, 'Z'));
+    const resched = ssh.scripts.filter((s) => s.script.includes('noship-poweroff-rescheduled'));
+    assert.equal(resched.length, 1);
+    assert.match(resched[0].script, /systemd-run --unit="\$U" --on-active=\d+s \/sbin\/poweroff/);
+    assert.match(resched[0].script, /systemctl stop/);
+    for (const c of cloud.calls) assert.ok(!c.url.includes('AliyunExtendSecret01'), 'SecretKey 不得出现在请求中');
+
+    // 腾讯云：先删旧定时任务再导入新时间
+    const txBefore = expiresOf(tx.id);
+    const r2 = await extend(tx.id, 7200);
+    assert.equal(r2.status, 200, JSON.stringify(r2.data));
+    assert.equal(expiresOf(tx.id), txBefore + 7200_000);
+    assert.deepEqual(
+      cloud.actions('tencent').filter((a) => /ActionTimer/.test(a)),
+      ['DescribeInstancesActionTimer', 'DeleteInstancesActionTimer', 'ImportInstancesActionTimer']
+    );
+    assert.equal(cloud.instances.get(tx.cloud_instance_id)!.releaseAt, new Date(txBefore + 7200_000 + 600_000).toISOString().replace(/\.\d{3}Z$/, 'Z'));
+
+    // 再次续期叠加；超过 30 天上限被拒绝
+    assert.equal((await extend(ali.id, 3600)).status, 200);
+    assert.equal(expiresOf(ali.id), aliBefore + 7200_000);
+    for (let i = 0; i < 4; i++) assert.equal((await extend(ali.id, 7 * 24 * 3600)).status, 200);
+    const tooMuch = await extend(ali.id, 3 * 24 * 3600);
+    assert.equal(tooMuch.status, 400);
+    assert.match(tooMuch.data.error ?? '', /不能超过 30 天/);
+
+    // 节点内关机定时器更新失败：到期时间与云端释放都保持不变
+    const failing = await startController({ fetch: cloud.fetch, ssh: makeFakeSsh({ failReschedule: true }).runner });
+    try {
+      const cred = await failing.call<CredentialView>('/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ provider: 'aliyun', default_region: 'cn-hongkong', access_key: 'LTAI5tExtendKey03', secret_key: 'AliyunExtendSecret03' }),
+      });
+      const l = await failing.call<{ nodes: NodePublicView[] }>('/nodes/spot', {
+        method: 'POST',
+        body: JSON.stringify({ credential_id: cred.data.id, region: 'cn-hongkong', count: 1, protocol: 'vless-reality', ttl_seconds: 3600 }),
+      });
+      cloud.bootAll();
+      failing.controller.billing.markForSync(l.data.nodes[0].id);
+      await failing.controller.billing.tick();
+      const node = l.data.nodes[0];
+      const before = failing.controller.vault.getNodeRecord(node.id)!.expires_at;
+      const releaseBefore = cloud.instances.get(node.cloud_instance_id)!.releaseAt;
+      const bad = await failing.call<{ error: string }>(`/nodes/${node.id}/extend`, { method: 'POST', body: JSON.stringify({ add_seconds: 3600 }) });
+      assert.equal(bad.status, 400);
+      assert.match(bad.data.error, /关机定时器更新失败/);
+      assert.equal(failing.controller.vault.getNodeRecord(node.id)!.expires_at, before);
+      assert.equal(cloud.instances.get(node.cloud_instance_id)!.releaseAt, releaseBefore);
+    } finally {
+      failing.close();
+    }
   } finally {
     t.close();
   }

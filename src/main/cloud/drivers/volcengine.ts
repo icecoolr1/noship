@@ -314,6 +314,10 @@ export const volcengineDriver: CloudDriver = {
     };
   },
 
+  async extendLifetime() {
+    // 火山引擎启动时没有设置云端定时释放，续期只需推迟本机看门狗与节点内关机兜底
+  },
+
   async terminate(api, spec) {
     try {
       await api.volc('ecs', ECS_V, 'DeleteInstance', { InstanceId: spec.instanceId }, spec.region);

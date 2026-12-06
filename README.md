@@ -149,13 +149,14 @@ Credentials are created by you in the cloud provider's console. **Before adding 
 
 | | Alibaba Cloud (ECS / VPC / BSS) | Tencent Cloud (CVM / VPC / Billing) | Volcengine (ECS / VPC / Billing) |
 | --- | --- | --- | --- |
-| **Read only** (validate, regions, types, prices, stock, status, balance) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeVSwitches`, `DescribeSecurityGroups`, `QueryAccountBalance` (optional) | `DescribeRegions`, `DescribeZoneInstanceConfigInfos`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `DescribeAccountBalance` (optional) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `QueryBalanceAcct` (optional) |
-| **Write** (launch and release) | `RunInstances`, `DeleteInstances`, `CreateVpc`, `CreateVSwitch`, `CreateSecurityGroup`, `AuthorizeSecurityGroup`, `RevokeSecurityGroup` | `RunInstances`, `TerminateInstances`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `CreateSecurityGroupPolicies`, `DeleteSecurityGroupPolicies` | `RunInstances`, `DeleteInstance`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` |
+| **Read only** (validate, regions, types, prices, stock, status, balance) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeVSwitches`, `DescribeSecurityGroups`, `QueryAccountBalance` (optional) | `DescribeRegions`, `DescribeZoneInstanceConfigInfos`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `DescribeInstancesActionTimer`, `DescribeAccountBalance` (optional) | `DescribeRegions`, `DescribeAvailableResource`, `DescribeInstanceTypes`, `DescribeSpotPriceHistory`, `DescribeImages`, `DescribeInstances`, `DescribeVpcs`, `DescribeSubnets`, `DescribeSecurityGroups`, `QueryBalanceAcct` (optional) |
+| **Write** (launch, release and renew) | `RunInstances`, `DeleteInstances`, `CreateVpc`, `CreateVSwitch`, `CreateSecurityGroup`, `AuthorizeSecurityGroup`, `RevokeSecurityGroup`, `ModifyInstanceAutoReleaseTime` | `RunInstances`, `TerminateInstances`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `CreateSecurityGroupPolicies`, `DeleteSecurityGroupPolicies`, `DeleteInstancesActionTimer`, `ImportInstancesActionTimer` | `RunInstances`, `DeleteInstance`, `CreateVpc`, `CreateSubnet`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` |
 
 Notes:
 
 - The simplest setup is a **sub-account** granted the provider's ECS/CVM and VPC management permissions, plus billing read-only. The balance action is optional: without it the balance shows "—" but everything else works.
 - If you need a stricter policy, grant exactly the actions above. Missing a read action breaks region / type / price lists; missing a write action breaks launch or release.
+- Renewing a node (extending its lifetime) uses `ModifyInstanceAutoReleaseTime` on Alibaba Cloud and the `*InstancesActionTimer` actions on Tencent Cloud. Volcengine renewal makes no cloud API call.
 - Static nodes need no cloud credentials at all.
 - A permission error returned by the provider is shown as-is in the UI and CLI.
 
@@ -233,6 +234,7 @@ A development build keeps its vault in `<repo>/.noship-chamber` (git-ignored) an
 ./bin/noship clash --mobile-qr     # one-time LAN subscription (90 s)
 ./bin/noship billing
 
+./bin/noship extend <NODE_ID> --hours 2   # push back a spot node's auto-release time (adds billing time)
 ./bin/noship down <NODE_ID>        # release the instance and wipe its keys
 ./bin/noship down <NODE_ID> --force   # remove locally only if the cloud release failed
 ./bin/noship down --all

@@ -35,6 +35,9 @@ const LAUNCH_GRACE_MS = 2 * 60 * 1000;
 const BOOT_TIMEOUT_MS = 15 * 60 * 1000;
 /** 自动销毁失败后的重试间隔 */
 const SCUTTLE_RETRY_MS = 60 * 1000;
+const EXTEND_MIN_SECONDS = 30 * 60;
+const EXTEND_MAX_SECONDS = 7 * 24 * 3600;
+const EXTEND_MAX_TOTAL_SECONDS = 30 * 24 * 3600;
 
 export interface SpotProvisionResult {
   nodes: NodePublicView[];
@@ -99,6 +102,7 @@ export class NavigatorDesktopController {
   private readonly rendererDir: string;
   private readonly probe: TcpProber;
   private readonly scuttleRetryAt = new Map<string, number>();
+  private readonly extending = new Set<string>();
 
   constructor(engine: ChamberEngine, vault: ChamberVault, listenAddr: string, rendererDir: string, opts: ControllerOptions = {}) {
     this.engine = engine;
@@ -483,6 +487,46 @@ export class NavigatorDesktopController {
     this.vault.patchNode(node.id, { latency_ms: ms, latency_checked_at: new Date().toISOString() });
   }
 
+  /**
+   * 续期：把竞价节点的存活时间推迟 addSeconds 秒。
+   * 顺序为 节点内关机兜底 → 云端定时释放 → 本地到期时间：任何一步失败都不改本地到期时间，
+   * 且中途失败时「兜底更晚、云端更早」，节点最多按原计划释放，不会被提前关机。
+   */
+  async extendNode(nodeId: string, addSeconds: number): Promise<NodePublicView> {
+    if (!Number.isInteger(addSeconds) || addSeconds < EXTEND_MIN_SECONDS || addSeconds > EXTEND_MAX_SECONDS) {
+      throw new Error(`续期时长必须在 ${EXTEND_MIN_SECONDS / 60} 分钟到 ${EXTEND_MAX_SECONDS / 86400} 天之间`);
+    }
+    const rec = this.vault.getNodeRecord(nodeId);
+    if (!rec) throw new Error(`Node ${nodeId} not found`);
+    if (rec.mode !== 'spot' || !rec.cloud_instance_id || rec.ttl_seconds <= 0) throw new Error('只有带存活时长的竞价节点可以续期');
+    if (rec.status !== 'running' || !rec.public_ip) throw new Error('节点尚未就绪，运行中的节点才能续期');
+    if (!rec.credential_id || !this.vault.hasCredential(rec.credential_id)) throw new Error('对应云凭证已删除，无法更新云端定时释放');
+    const sealed = this.vault.getSealedNodeSshKey(nodeId);
+    if (!sealed) throw new Error('节点缺少 SSH 密钥，无法更新节点内关机定时器');
+    if (this.extending.has(nodeId)) throw new Error('该节点正在续期，请稍后再试');
+
+    this.extending.add(nodeId);
+    try {
+      const now = Date.now();
+      const currentMs = rec.expires_at ? new Date(rec.expires_at).getTime() : now;
+      const newExpiresMs = Math.max(currentMs, now) + addSeconds * 1000;
+      if (newExpiresMs - now > EXTEND_MAX_TOTAL_SECONDS * 1000) {
+        throw new Error(`续期后剩余时间不能超过 ${EXTEND_MAX_TOTAL_SECONDS / 86400} 天`);
+      }
+      // 节点内关机与云端释放都比到期时间晚 10 分钟，让桌面端看门狗先行销毁；云端要求至少晚于现在 31 分钟
+      const shutdownInSec = Math.ceil((newExpiresMs - now) / 1000) + 600;
+      await this.provisioner.rescheduleShutdown({ host: rec.public_ip, port: rec.ssh_port, user: rec.ssh_user }, sealed, nodeId, shutdownInSec);
+      const releaseAt = new Date(Math.max(newExpiresMs + 600_000, now + 1860_000));
+      await this.withCreds(rec.credential_id, (creds) => this.cloud.extendLifetime(creds, { region: rec.region, instanceId: rec.cloud_instance_id, releaseAt }));
+      this.vault.patchNode(nodeId, { expires_at: new Date(newExpiresMs).toISOString(), ttl_seconds: rec.ttl_seconds + addSeconds });
+    } finally {
+      this.extending.delete(nodeId);
+    }
+    const updated = this.vault.getNodeRecord(nodeId);
+    if (!updated) throw new Error(`Node ${nodeId} not found`);
+    return calculateNodePublicView(updated);
+  }
+
   /** 实例已被云厂商回收：按设置在剩余 TTL 内补齐替补节点，再擦除旧节点密钥 */
   private async handleReclaimed(rec: NodeRecord, detail: string): Promise<void> {
     let replacement: NodePublicView | undefined;
@@ -660,7 +704,7 @@ export class NavigatorDesktopController {
           const creds = this.vault.listCredentials();
           sendJSON(res, 200, {
             name: 'No-Ship Desktop Client (Pure TypeScript)',
-            version: '0.1.0',
+            version: '0.2.1',
             runtime: `Node.js ${process.version} / TypeScript`,
             platform: this.tray.getPlatform(),
             chamber_status: 'SEALED_ZERO_PLAINTEXT',
@@ -817,6 +861,11 @@ export class NavigatorDesktopController {
           const parts = pathname.slice('/api/v1/nodes/'.length).split('/');
           const nodeId = decodeURIComponent(parts[0]);
           const action = parts[1] || 'scuttle';
+          if (action === 'extend') {
+            const body = await readJsonBody<{ add_seconds?: number }>(req);
+            sendJSON(res, 200, await this.extendNode(nodeId, Number(body.add_seconds)));
+            return;
+          }
           if (action !== 'scuttle') {
             sendJSON(res, 404, { error: 'Not Found' });
             return;

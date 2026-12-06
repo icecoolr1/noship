@@ -12,6 +12,18 @@
 
 - 新增「终端」页，可在客户端里登录运行中的竞价或常态节点。底层调用系统 `ssh -tt`，使用节点自己的密钥，密钥只在连接瞬间解密。终端接口（`/api/v1/terminal/*`）只接受本机回环连接，要求 `Host` / `Origin` 同源并带随机会话令牌，最多同时 5 个会话，空闲 15 分钟或节点被销毁时自动断开。颜色使用主题变量，深色和浅色均适配。`vim` 这类全屏程序只做了部分支持；不通过命令行或 AI Skill 暴露（[#7](https://github.com/icecoolr1/noship/issues/7)）。
 
+## [0.2.1] - 2026-12-06
+
+### 修复
+
+- 续期入口移到每张运行中竞价节点卡片的右上角，并改为带时长菜单（+1 小时到 +1 天）的按钮，不再是展开区里的原生下拉框。续期结果会显示在节点名称下方（成功为绿色，失败为红色并带原因），同时保留右下角通知（[#15](https://github.com/icecoolr1/noship/issues/15)）。
+
+## [0.2.0] - 2026-12-06
+
+### 新增
+
+- 竞价节点支持续期：节点卡片上的时长下拉框与「续期」按钮、`noship extend <NODE_ID> --hours N`、`POST /api/v1/nodes/:id/extend`。节点内关机定时器、云端定时释放（阿里云 / 腾讯云）与本地到期时间会一起推迟，只有前两步成功才更新本地到期时间。节点须为运行中，单次续期 30 分钟到 7 天，续期后剩余时间最多 30 天，预算上限不会提高（[#11](https://github.com/icecoolr1/noship/issues/11)）。
+
 ## [0.1.0] - 2026-12-06
 
 ### 新增
@@ -54,7 +66,9 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icecoolr1/noship/compare/v0.0.3...v0.1.0
 [0.0.3]: https://github.com/icecoolr1/noship/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/icecoolr1/noship/compare/v0.0.1...v0.0.2

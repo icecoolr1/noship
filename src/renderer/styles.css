@@ -563,10 +563,10 @@ kbd {
 }
 
 .task {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
@@ -783,6 +783,59 @@ select.placeholder {
 .ttl-bar {
   height: 2px;
   background: var(--border);
+  overflow: hidden;
+}
+
+.task:not(.is-open) .ttl-bar {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.task-top {
+  position: relative;
+}
+
+.task.has-renew .task-kpis {
+  margin-right: 86px;
+}
+
+.task.menu-open {
+  z-index: 20;
+}
+
+.task-renew {
+  position: absolute;
+  top: 50%;
+  right: 44px;
+  transform: translateY(-50%);
+}
+
+.renew-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 108px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  animation: toast-in 0.12s ease-out;
+}
+
+.renew-menu button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.renew-menu button:hover,
+.renew-menu button:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
 }
 
 .ttl-bar i {
@@ -796,6 +849,7 @@ select.placeholder {
   padding: 14px 16px 14px 39px;
   border-top: 1px solid var(--border);
   background: var(--surface-2);
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
 }
 
 .kv {
@@ -831,6 +885,26 @@ select.placeholder {
   align-items: center;
   gap: 8px;
   margin-top: 14px;
+}
+
+.extend-result {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.extend-result.ok {
+  color: var(--ok);
+}
+
+.extend-result.err {
+  color: var(--danger);
+}
+
+.extend-result span {
+  overflow-wrap: anywhere;
 }
 
 .chip {

@@ -149,13 +149,14 @@ open dist/mac/No-Ship.app     # macOS
 
 | | 阿里云（ECS / VPC / BSS） | 腾讯云（CVM / VPC / Billing） | 火山引擎（ECS / VPC / Billing） |
 | --- | --- | --- | --- |
-| **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
-| **写**（拉起与释放） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
+| **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeInstancesActionTimer`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
+| **写**（拉起、释放与续期） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup`、`ModifyInstanceAutoReleaseTime` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies`、`DeleteInstancesActionTimer`、`ImportInstancesActionTimer` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
 
 说明：
 
 - 最省事的做法是建一个**子账号**，授予云厂商的 ECS/CVM 与 VPC 管理权限，再加账单只读。余额动作可选：没有它余额显示「—」，其他功能不受影响。
 - 如需更严格的策略，按上表逐项授权即可。缺少读类动作会导致地域 / 机型 / 价格列表不可用；缺少写类动作会导致无法拉起或释放。
+- 节点续期（延长存活时间）在阿里云调用 `ModifyInstanceAutoReleaseTime`，在腾讯云调用 `*InstancesActionTimer` 这几个动作；火山引擎的续期不调用云 API。
 - 常态节点完全不需要云凭证。
 - 云厂商返回的权限错误会原样显示在界面和 CLI 中。
 
@@ -233,6 +234,7 @@ npm run pack:mac
 ./bin/noship clash --mobile-qr     # 一次性局域网订阅（90 秒）
 ./bin/noship billing
 
+./bin/noship extend <NODE_ID> --hours 2   # 续期：推迟竞价节点的自动释放时间（会增加计费时长）
 ./bin/noship down <NODE_ID>           # 释放实例并擦除密钥
 ./bin/noship down <NODE_ID> --force   # 云端释放失败时仅从本地移除
 ./bin/noship down --all
