@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+### Fixed
+
+- The renew control now sits at the top-right of each running spot node card with a duration menu (+1h to +1d), instead of a native select inside the expanded card. The result of a renewal is shown under the node name (green on success, red with the reason on failure) as well as in a toast ([#15](https://github.com/icecoolr1/noship/issues/15)).
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
@@ -56,7 +62,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icecoolr1/noship/compare/v0.0.3...v0.1.0
 [0.0.3]: https://github.com/icecoolr1/noship/compare/v0.0.2...v0.0.3
