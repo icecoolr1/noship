@@ -12,6 +12,12 @@
 
 - 新增「终端」页，可在客户端里登录运行中的竞价或常态节点。底层调用系统 `ssh -tt`，使用节点自己的密钥，密钥只在连接瞬间解密。终端接口（`/api/v1/terminal/*`）只接受本机回环连接，要求 `Host` / `Origin` 同源并带随机会话令牌，最多同时 5 个会话，空闲 15 分钟或节点被销毁时自动断开。颜色使用主题变量，深色和浅色均适配。`vim` 这类全屏程序只做了部分支持；不通过命令行或 AI Skill 暴露（[#7](https://github.com/icecoolr1/noship/issues/7)）。
 
+## [0.3.0] - 2026-12-07
+
+### 新增
+
+- 新增「监控」页和 `noship metrics [--refresh]`，展示每个节点的 CPU、内存、磁盘使用率及短期历史（最近 60 次，每分钟一次）。竞价节点读取云厂商监控 API（阿里云云监控 `DescribeMetricLast`、腾讯云 Monitor `GetMonitorData`、火山引擎 VolcObserve `GetMetricData`）；常态节点没有云凭证，通过 SSH 采集。取不到的指标显示「无数据」；竞价节点的云监控没有内存或磁盘数据（没装 agent）时，会通过 SSH 从节点本身补采。新增 HTTP 接口：`GET /api/v1/metrics`、`POST /api/v1/metrics/refresh`。监控读权限为可选，见 README 的「所需的云 API 权限」。腾讯云和火山引擎的监控调用目前只有模拟器测试（[#6](https://github.com/icecoolr1/noship/issues/6)）。
+
 ## [0.2.1] - 2026-12-06
 
 ### 修复
@@ -66,7 +72,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/icecoolr1/noship/compare/v0.0.3...v0.1.0

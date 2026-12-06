@@ -91,6 +91,8 @@ No-Ship 管理两类节点，区别在于服务器归谁、由谁决定它的生
 
 ![账单页面](docs/screenshots/billing.png)
 
+**监控** —— 每个节点的 CPU、内存、磁盘使用率和短期历史。竞价节点读取云厂商监控 API；常态节点没有云凭证，由 No-Ship 通过 SSH 采集。取不到的指标显示「无数据」，不会估算。命令行：`noship metrics`。
+
 ### 快速开始
 
 ```bash
@@ -150,14 +152,16 @@ open dist/mac/No-Ship.app     # macOS
 | | 阿里云（ECS / VPC / BSS） | 腾讯云（CVM / VPC / Billing） | 火山引擎（ECS / VPC / Billing） |
 | --- | --- | --- | --- |
 | **只读**（校验、地域、机型、价格、库存、状态、余额） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeVSwitches`、`DescribeSecurityGroups`、`QueryAccountBalance`（可选） | `DescribeRegions`、`DescribeZoneInstanceConfigInfos`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`DescribeInstancesActionTimer`、`DescribeAccountBalance`（可选） | `DescribeRegions`、`DescribeAvailableResource`、`DescribeInstanceTypes`、`DescribeSpotPriceHistory`、`DescribeImages`、`DescribeInstances`、`DescribeVpcs`、`DescribeSubnets`、`DescribeSecurityGroups`、`QueryBalanceAcct`（可选） |
+| **监控**（可选；竞价节点的 CPU / 内存 / 磁盘） | `DescribeMetricLast`（云监控；RAM 权限点名为 `cms:QueryMetricLast`） | `GetMonitorData`（Monitor） | `GetMetricData`（VolcObserve） |
 | **写**（拉起、释放与续期） | `RunInstances`、`DeleteInstances`、`CreateVpc`、`CreateVSwitch`、`CreateSecurityGroup`、`AuthorizeSecurityGroup`、`RevokeSecurityGroup`、`ModifyInstanceAutoReleaseTime` | `RunInstances`、`TerminateInstances`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`CreateSecurityGroupPolicies`、`DeleteSecurityGroupPolicies`、`DeleteInstancesActionTimer`、`ImportInstancesActionTimer` | `RunInstances`、`DeleteInstance`、`CreateVpc`、`CreateSubnet`、`CreateSecurityGroup`、`AuthorizeSecurityGroupIngress`、`AuthorizeSecurityGroupEgress`、`RevokeSecurityGroupIngress` |
 
 说明：
 
 - 最省事的做法是建一个**子账号**，授予云厂商的 ECS/CVM 与 VPC 管理权限，再加账单只读。余额动作可选：没有它余额显示「—」，其他功能不受影响。
 - 如需更严格的策略，按上表逐项授权即可。缺少读类动作会导致地域 / 机型 / 价格列表不可用；缺少写类动作会导致无法拉起或释放。
+- 监控动作可选：没有它时，监控页对竞价节点显示云厂商返回的权限错误，其他功能不受影响。内存和磁盘通常需要实例上装有云厂商的监控 agent；云端没有时，No-Ship 会通过 SSH 从节点本身补采（显示为「云监控 + SSH」），SSH 也失败才显示「无数据」。
 - 节点续期（延长存活时间）在阿里云调用 `ModifyInstanceAutoReleaseTime`，在腾讯云调用 `*InstancesActionTimer` 这几个动作；火山引擎的续期不调用云 API。
-- 常态节点完全不需要云凭证。
+- 常态节点完全不需要云凭证，指标通过 SSH 采集（只读 `/proc` 与 `df`）。
 - 云厂商返回的权限错误会原样显示在界面和 CLI 中。
 
 ### 云厂商的业务限制
