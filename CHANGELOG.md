@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
 ### Added
 
 - The desktop client now has a Chinese / English UI. It follows the system language by default (any Chinese locale picks Chinese, everything else falls back to English), and a new language button in the sidebar footer cycles System → 中文 → English; the choice is stored beside the theme and applies at once without reloading the page. `<html lang>` and date formatting follow the active language. The native macOS menu bar, tray menu and the "Node.js not found" dialog are localized too: they start from the system language and follow an in-app switch through a WebKit message handler. The message tables live in `src/renderer/i18n.ts`, and a test checks that both languages expose the same keys and placeholders. CLI output, the AI Skill and the error messages returned by the local service or by cloud providers are unchanged ([#18](https://github.com/icecoolr1/noship/issues/18)).
@@ -75,7 +77,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/icecoolr1/noship/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0

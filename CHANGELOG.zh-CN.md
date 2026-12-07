@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
 ### 新增
 
 - 客户端界面支持中文 / 英文。默认跟随系统语言（任一中文 locale 用中文，其余回退英文），侧边栏底部新增语言按钮，在「跟随系统 → 中文 → English」间循环切换；偏好与主题一样保存在本机，切换即时生效、无需重载页面。`<html lang>` 与日期格式随当前语言变化。macOS 原生菜单栏、托盘菜单和「未找到 Node.js」提示也一并本地化：默认取系统语言，在界面内切换后通过 WebKit 消息通道同步重建。文案表在 `src/renderer/i18n.ts`，并有测试保证两种语言的 key 与占位符一致。命令行输出、AI Skill，以及本地服务和云厂商返回的错误信息保持不变（[#18](https://github.com/icecoolr1/noship/issues/18)）。
@@ -75,7 +77,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/icecoolr1/noship/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/icecoolr1/noship/compare/v0.1.0...v0.2.0
