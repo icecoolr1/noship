@@ -179,6 +179,28 @@ No-Ship calls your cloud provider's APIs on your behalf, so **everything the pro
 
 When an order fails, No-Ship shows the provider's error message; start there. No-Ship cannot work around these limits.
 
+### Public traffic costs
+
+Every instance No-Ship creates lives in a VPC and has public bandwidth **billed by traffic** (capped at 100 Mbps): `InternetChargeType=PayByTraffic` on Alibaba Cloud, `TRAFFIC_POSTPAID_BY_HOUR` on Tencent Cloud, and a pay-by-traffic EIP on Volcengine. Pay-by-traffic means idle time is free, but **the traffic you use is billed**, and the cost estimate in the UI **excludes traffic**.
+
+- **Only outbound traffic is billed.** Data the instance receives from the internet (inbound) is free; data the instance sends to the internet (outbound) is billed per GB.
+- **When you use the node as a proxy, your downloads are roughly your outbound traffic.** Videos you watch and files you download through the node first enter the instance (free) and are then relayed to you (billed). Roughly:
+
+| Content | Bitrate (approx.) | Outbound per hour (approx.) |
+| --- | --- | --- |
+| 1080p video | 3–5 Mbps | 1.4–2.3 GB |
+| 4K video | 15–25 Mbps | 7–11 GB |
+
+Bitrate varies by platform and source; the provider's bill is authoritative.
+
+**Alibaba Cloud: claim the free quota with CDT.** Cloud Data Transfer (CDT) gives every account 220 GB of free outbound public traffic per month (20 GB for mainland China regions, 200 GB for regions outside mainland China). The instances No-Ship creates are VPC-type, pay-by-traffic ECS instances, which is exactly what CDT covers, so **no configuration or code change is needed**. CDT is account-level and No-Ship does not enable it for you: follow the [official guide](https://help.aliyun.com/document_detail/337835.html) and open the "云产品升级至 CDT 计费" page in the CDT console. If ECS shows "默认已升级" it is already in effect; if it shows "未升级", click "去升级" and existing instances switch over immediately. Keep in mind:
+
+- The free quota covers **outbound** traffic only and is shared across the **whole account**: other pay-by-traffic ECS instances, EIPs and CLBs under the same account draw from it too, not per instance.
+- It resets on the 1st of each month and does not roll over. Beyond the quota, pricing is tiered and starts around ¥0.8/GB for mainland BGP lines (varies by region; see the official price list), and CDT resource packs can offset it.
+- For heavy traffic, prefer regions outside mainland China (200 GB instead of 20 GB), but spot prices and available types differ by region, so weigh this against the price list.
+
+Tencent Cloud and Volcengine also bill by traffic; whether they offer a free quota or traffic packages is subject to their consoles and documentation.
+
 ## Install
 
 ### Option 1: macOS release archive
@@ -300,7 +322,7 @@ After a spot node is `running`, the app opens port 80 (ACME challenge only) and 
 
 - Secrets are never written to disk in plain text; UI, CLI and API responses show masked values only (for example `LTAI****9988`). Error messages are scrubbed of AK/SK.
 - The vault key is derived from a machine identifier, so the vault file cannot be decrypted on another machine.
-- Cost shown is an **estimate** (spot unit price × runtime) and excludes traffic; the cloud bill is authoritative. Always verify in your cloud console that no instance is left running.
+- Cost shown is an **estimate** (spot unit price × runtime) and excludes traffic (see [Public traffic costs](#public-traffic-costs)); the cloud bill is authoritative. Always verify in your cloud console that no instance is left running.
 - Never commit or share `.noship-chamber/` or `~/Library/Application Support/No-Ship`.
 
 ## Project layout
