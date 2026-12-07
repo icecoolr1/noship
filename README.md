@@ -325,6 +325,7 @@ After a spot node is `running`, the app opens port 80 (ACME challenge only) and 
 - Secrets are never written to disk in plain text; UI, CLI and API responses show masked values only (for example `LTAI****9988`). Error messages are scrubbed of AK/SK.
 - The vault key is derived from a machine identifier, so the vault file cannot be decrypted on another machine.
 - Cost shown is an **estimate** (spot unit price × runtime) and excludes traffic (see [Public traffic costs](#public-traffic-costs)); the cloud bill is authoritative. Always verify in your cloud console that no instance is left running.
+- **Manage No-Ship nodes only through No-Ship.** Every node the app launches or adopts is tracked by a local record that its keys, expiry, budget cap, cost estimate and subscription entries all depend on. Releasing, stopping, resetting or otherwise changing an instance from the cloud console, or by calling the provider's API directly, is invisible to the app until its next cloud sync — and a spot node that has vanished is handled as a reclaim: with auto-replenish on (the default in the launch form), No-Ship **launches a replacement**, so deleting the instance to stop the spend has the opposite effect. To retire a node, use **Scuttle** in the app or `./bin/noship down <NODE_ID>`; that releases the instance and wipes its keys together.
 - Never commit or share `.noship-chamber/` or `~/Library/Application Support/No-Ship`.
 
 ## Project layout
