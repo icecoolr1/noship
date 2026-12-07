@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-07
+
+### 移除
+
+- 侧边栏的「新建任务」按钮。在默认的任务页、表单已展开时，它只会把焦点移到地域字段，看起来像没有反应。`⌘K` / `Ctrl+K` 快捷键行为不变：切到任务页、展开表单并聚焦地域（[#20](https://github.com/icecoolr1/noship/issues/20)）。
+
 ## [0.4.0] - 2026-12-07
 
 ### 新增
@@ -77,7 +83,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/icecoolr1/noship/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/icecoolr1/noship/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1

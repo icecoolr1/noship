@@ -40,7 +40,6 @@ const zh = {
 
   'brand.sub': '无舰 · {version}',
 
-  'sidebar.newTask': '新建任务',
   'sidebar.chamberLocked': 'No-Chamber 已锁定',
   'sidebar.offline': '服务离线',
   'sidebar.fingerprint': '硬件指纹',
@@ -368,7 +367,6 @@ const en: Record<MessageKey, string> = {
 
   'brand.sub': '{version}',
 
-  'sidebar.newTask': 'New task',
   'sidebar.chamberLocked': 'No-Chamber locked',
   'sidebar.offline': 'Service offline',
   'sidebar.fingerprint': 'Hardware fingerprint',

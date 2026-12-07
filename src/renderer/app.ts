@@ -552,7 +552,6 @@ function renderSidebar(): string {
           <div class="brand-sub">${esc(t('brand.sub', { version: state.status?.version ?? 'v2' }))}</div>
         </div>
       </div>
-      <button class="new-task" id="btn-new-task">${icon('plus')}<span>${t('sidebar.newTask')}</span><kbd>⌘K</kbd></button>
       <nav class="nav">
         ${nav
           .map(
@@ -1527,8 +1526,6 @@ function bindEvents(): void {
     renderApp();
     if (state.view === 'monitor') void api<MetricsSnapshot>('/metrics').then((m) => { state.metrics = m; renderApp(); }).catch(() => undefined);
   });
-
-  on('#btn-new-task', 'click', () => focusComposer());
 
   // 节点卡片快捷入口：跳到监控页并定位到该节点 / 打开终端并直接 SSH 连接
   for (const sel of ['[data-open-monitor]', '[data-open-ssh]']) {

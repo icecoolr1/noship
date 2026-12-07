@@ -278,37 +278,6 @@ code {
   color: var(--text-3);
 }
 
-.new-task {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.new-task:hover {
-  background: var(--surface-hover);
-}
-
-.new-task span {
-  flex: 1;
-  text-align: left;
-}
-
-kbd {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-3);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0 4px;
-}
-
 .nav {
   display: flex;
   flex-direction: column;
@@ -1991,8 +1960,6 @@ html.shell-mac .header {
     grid-template-columns: 64px 1fr;
   }
   .brand-text,
-  .new-task span,
-  .new-task kbd,
   .nav-item span,
   .nav-item em,
   .foot-card,
