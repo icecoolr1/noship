@@ -8,6 +8,16 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### 新增
+
+- 皮肤功能。侧边栏的主题按钮改为点击弹出皮肤菜单，不再循环切换：跟随系统、深色、浅色、朱拓银杏（暖纸 + 朱砂，衬线大写标题）、观景殿（纯白 + 靛蓝 + 荧光黄，直角）、叶脉留真（暖灰 + 红棕 + 鼠尾草绿，带纸纹）、Epinephrine（近黑 + 橙 + 品红）。菜单标出当前皮肤，每项带色块，选择、按 Esc 或点击别处后关闭。每个皮肤由少量原色推导出整套配色（含终端色板）；原有的 `noship-theme` 偏好值继续有效。皮肤清单在 `src/renderer/themes.ts`，并有测试保证它与文案和 CSS 定义一致。侧边栏的品牌图标已去掉，只保留名称和版本号（[#22](https://github.com/icecoolr1/noship/issues/22)）。
+
+### 变更
+
+- 深色与浅色改用暖中性色板，强调色为橙色 / 朱砂；此前以蓝色为主。
+
 ## [0.4.1] - 2026-12-07
 
 ### 移除
@@ -83,7 +93,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/icecoolr1/noship/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/icecoolr1/noship/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/icecoolr1/noship/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
