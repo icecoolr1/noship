@@ -397,8 +397,9 @@ No-Ship stands on the shoulders of these open-source projects. Thank you to thei
 
 - **[sing-box](https://github.com/SagerNet/sing-box)** — the universal proxy platform that No-Ship deploys on each node to serve VLESS Reality, Hysteria 2, TUIC v5 and Shadowsocks-2022.
 - **[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)** — the Mihomo-based Clash client that No-Ship's generated subscriptions and one-click import target.
+- **[Bun](https://github.com/oven-sh/bun)** — the JavaScript runtime and bundler behind the standalone build: `bun build --compile` packs the local service and CLI into the single core binary embedded in the desktop client since v0.7.0, so users need no separate runtime. Bun is MIT-licensed and its runtime is redistributed inside that binary.
 
-No-Ship does not bundle or redistribute them: sing-box is downloaded on the cloud node at deployment time, and Clash Verge Rev is installed by you. Each project is governed by its own license; please follow it.
+sing-box and Clash Verge Rev are not bundled or redistributed: sing-box is downloaded on the cloud node at deployment time, and Clash Verge Rev is installed by you. Each project is governed by its own license; please follow it.
 
 ## License
 

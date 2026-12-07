@@ -397,8 +397,9 @@ No-Ship 站在这些开源项目的肩膀上，感谢它们的作者和维护者
 
 - **[sing-box](https://github.com/SagerNet/sing-box)**：通用代理平台，No-Ship 在每个节点上部署它来提供 VLESS Reality、Hysteria 2、TUIC v5 和 Shadowsocks-2022。
 - **[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)**：基于 Mihomo 的 Clash 客户端，No-Ship 生成的订阅和一键导入都以它为目标。
+- **[Bun](https://github.com/oven-sh/bun)**：独立二进制背后的 JavaScript 运行时与打包器。v0.7.0 起，`bun build --compile` 把本地服务与 CLI 打成单个核心二进制并内嵌进桌面客户端，用户无需再安装任何运行时。Bun 采用 MIT 许可证，其运行时随该二进制一并分发。
 
-No-Ship 不内置也不再分发它们：sing-box 在部署时由云节点自行下载，Clash Verge Rev 由你自己安装。各项目受其自身许可证约束，请遵守。
+sing-box 与 Clash Verge Rev 不内置也不再分发：sing-box 在部署时由云节点自行下载，Clash Verge Rev 由你自己安装。各项目受其自身许可证约束，请遵守。
 
 ## 许可证
 
