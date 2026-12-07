@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-07
+## [0.7.0] - 2026-12-07
 
 ### Added
 
@@ -17,6 +17,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The release notes and READMEs no longer tell users to install Node.js for the client; Node.js (or Bun) is only needed for development.
+
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- The Ginkgo Rubbing and Leaf Vein skins now show textured botanical artwork behind the main content and vertical captions along the right edge ([#26](https://github.com/icecoolr1/noship/issues/26)).
 
 ## [0.5.0] - 2026-12-07
 
@@ -103,7 +109,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/icecoolr1/noship/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/icecoolr1/noship/compare/v0.4.0...v0.4.1
