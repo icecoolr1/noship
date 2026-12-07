@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+### 变更
+
+- 更换 macOS 应用图标。生成的图形改为暖纸色圆角方块加一枚单色墨迹帆船，不再是蓝紫红渐变底、中间挖一个暗色圆洞的样式。帆上有一道 45° 细缝，帆与平底船身之间再留一道横缝，读起来是一艘被划去的船，而不是空心的圆。几何仍由 `scripts/icon.mjs` 绘制，用 `sips` / `iconutil` 打包，不引入任何依赖，16px 到 1024px 各档尺寸共用同一套形状（[#29](https://github.com/icecoolr1/noship/issues/29)）。
+
 ## [0.7.0] - 2026-12-07
 
 ### 新增
@@ -109,7 +115,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/icecoolr1/noship/compare/v0.4.1...v0.5.0
