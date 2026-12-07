@@ -120,15 +120,14 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
    git push origin v<版本>
    ```
    本仓库已为 SSH 配置专用密钥（`core.sshCommand`），无需额外参数。
-7. 构建发布包：`npm run pack:mac`，产物在 `dist/release/No-Ship-<版本>-macos-arm64.zip`。构建后用 `npm run build` 恢复开发构建。校验包内不含本机路径与金库文件，并计算 `shasum -a 256`。
-8. 通过 GitHub API 创建 release（`tag_name` 为 `v<版本>`，正文取自 CHANGELOG 对应小节，附 SHA-256 与免责声明，未稳定时 `prerelease: true`），再上传 zip 资源。
-9. 验证：release 页面可访问、资源状态为 `uploaded`、对应 issue 已关闭或已评论发布版本。
+7. 发布由 `.github/workflows/release.yml` 自动完成：tag 推送后 Actions 会跑构建与全量测试、校验 tag 与 `package.json` 版本一致、`npm run pack:mac` 打包、从两份 CHANGELOG 抽取对应小节生成正文（含 SHA-256 与免责声明）并以 pre-release 创建 GitHub release、上传 zip 资源。AI 不再手工构建或用 API 上传。
+8. 验证（等 Actions 跑完后）：workflow 结论为 success、release 页面可访问、资源状态为 `uploaded`、正文里 CHANGELOG 小节与 SHA-256 齐全、对应 issue 已关闭或已评论发布版本。失败时读取 job 日志定位原因，修好后重跑（重跑即可，或删掉 release 重新推 tag）。
 
-只发布 macOS 版本；Windows / Linux 未经验证，不发布。
+桌面客户端仍只发布 macOS 包；Windows / Linux 的核心层由 `.github/workflows/ci.yml` 在三个系统上构建并跑测试，但不发布客户端。
 
 ## 5. 对外操作与安全
 
-- 推送分支、创建 PR、创建 tag、创建 release、创建 issue 都是对外写操作。本规范已授权 `fix` / `feat` 触发上述流程（合入 `main` 除外，必须由人类完成），但缺少 token 或认证失败时必须向用户索取，不得绕过或猜测。
+- 推送分支、创建 PR、创建 tag、创建 issue 都是对外写操作。本规范已授权 `fix` / `feat` 触发上述流程（合入 `main` 除外，必须由人类完成），但缺少 token 或认证失败时必须向用户索取，不得绕过或猜测。release 由 tag 触发的 GitHub Actions 自动创建与上传，不再手工调用 API（见第 4 节第 7 步）。
 - 不得把 token、AK/SK、私钥写入文件、提交信息、issue、release 说明或日志。
 - 拉起或销毁云节点会真实扣费，任何测试之外的真实云操作都需用户确认。
 - README 与 CHANGELOG 中保留「仅用作交流学习，请勿用于商业行为或违反各国法律」的免责声明，不得删除。

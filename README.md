@@ -134,15 +134,16 @@ Then: **Credentials** → add an AccessKey → **Spot nodes** → pick region / 
 | Platform | Status |
 | --- | --- |
 | macOS (Apple Silicon) | **Verified.** Native menu-bar app + window, release archive provided. |
-| Windows | Source paths exist but are **not verified**. No release is provided. |
-| Linux | Source paths exist but are **not verified**. No release is provided. |
+| Windows | The core (local service, vault, cloud drivers, CLI, web UI) is built and tested on Windows by [CI](.github/workflows/ci.yml), but the desktop client is macOS only — use the CLI and the web UI in a browser. No client release. |
+| Linux | Same as Windows: core built and tested by CI, desktop client not provided. |
 
 Only Alibaba Cloud has been exercised against a real account (balance, prices, ordering, release, remote subscription with a real Let's Encrypt certificate). Tencent Cloud and Volcengine are implemented against their public API documentation and covered by a simulator in `tests/fakeCloud.ts`; treat them as **experimental**. Hysteria 2 / TUIC node deployment and importing the remote subscription on a real phone client have not been verified end to end either.
 
 ## Requirements
 
 - Node.js **22.13 or newer** (developed and tested on 24).
-- macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes).
+- macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes) is also bundled with Windows 10+ and common Linux distributions.
+- On Windows / Linux: `git clone`, `node scripts/build.mjs`, then `node dist/main/index.js` (web UI at `http://127.0.0.1:17788`) or `node bin/noship`. CI builds and tests these paths on all three systems.
 - A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—"). See [Required API permissions](#required-api-permissions) for the exact actions.
 - Spot nodes must be able to reach GitHub (to download sing-box). Remote subscription needs the node's TCP port 80 reachable from the public Internet; in mainland China regions port 80 may be blocked by the provider without ICP filing.
 

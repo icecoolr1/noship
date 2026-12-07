@@ -134,15 +134,16 @@ open dist/mac/No-Ship.app     # macOS
 | 平台 | 状态 |
 | --- | --- |
 | macOS（Apple Silicon） | **已验证。** 原生菜单栏应用 + 窗口，提供 release 压缩包。 |
-| Windows | 代码中有对应分支，但**未验证**，不提供 release。 |
-| Linux | 代码中有对应分支，但**未验证**，不提供 release。 |
+| Windows | 核心层（本地服务、金库、云驱动、CLI、网页界面）由 [CI](.github/workflows/ci.yml) 在真实 Windows 上构建并测试，但桌面客户端仅限 macOS——Windows 上请用 CLI 和浏览器里的网页界面。不提供客户端包。 |
+| Linux | 同 Windows：核心层由 CI 构建测试，暂不提供桌面客户端。 |
 
 仅阿里云用真实账号验证过（余额、价格、下单、释放、含真实 Let's Encrypt 证书的远程订阅）。腾讯云与火山引擎按官方文档实现，并由 `tests/fakeCloud.ts` 模拟器覆盖，请视为**实验性**。Hysteria 2 / TUIC 节点部署，以及在真实手机客户端上导入远程订阅，也尚未端到端验证。
 
 ## 环境要求
 
 - Node.js **22.13 及以上**（在 24 上开发和测试）。
-- 构建或运行原生应用需要 macOS；需要系统自带的 `ssh` 命令（用于部署和管理节点）。
+- 构建或运行原生应用需要 macOS；需要系统自带的 `ssh` 命令（用于部署和管理节点），Windows 10+ 和常见 Linux 发行版也已内置。
+- Windows / Linux：`git clone` 后执行 `node scripts/build.mjs`，再 `node dist/main/index.js`（网页界面在 `http://127.0.0.1:17788`）或 `node bin/noship`。这三个系统上的构建与测试由 CI 覆盖。
 - 带 AccessKey 的云账号。建议使用**子账号**，权限包括：ECS/CVM 实例与镜像读写、VPC / 子网 / 安全组读写、账单余额只读（可选，无此权限时余额显示「—」）。具体的 API 动作见[所需的云 API 权限](#所需的云-api-权限)。
 - 竞价节点需能访问 GitHub（下载 sing-box）。远程订阅需要节点 TCP 80 端口可从公网访问；中国内地地域如未备案，80 端口可能被云厂商拦截。
 
