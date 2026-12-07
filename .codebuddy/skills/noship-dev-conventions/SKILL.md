@@ -141,12 +141,12 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 
 ## 7. 本机开发环境注意事项
 
-- **PATH 上没有 `node` / `npm`**。构建与测试借用 Raycast 自带的 Node：
+- **先确认 `command -v node`**：构建与测试需要 Node ≥ 22（无任何 npm 依赖，不需要 install 步骤）。若当前机器 PATH 上没有 Node，安装官方发行版，或临时借用本机已有的任何 Node ≥ 22 运行时——例如这台机器上 Raycast 自带 Node 22.23.4，用法：
   ```bash
   export PATH="/Users/emilwang/Library/Application Support/com.raycast.macos/node/runtime/node-v22.23.4-darwin-arm64/bin:$PATH"
   node scripts/build.mjs && node --test ./dist/tests/noship.test.js
   ```
-  文档里的 `npm test` 等价于上面第二条命令。
+  该路径只在这台机器有效，换机器先 `command -v node`，不要照抄。文档里的 `npm test` 等价于上面第二条命令（这台机器没有 npm）。
 - **默认 SDK 链接会失败**：`MacOSX27.0.sdk` 报 `unknown architecture arm64e.x1-macos`（空程序也复现）。构建原生客户端时显式指定可用 SDK：
   ```bash
   SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk node scripts/build.mjs
