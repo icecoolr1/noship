@@ -1,0 +1,35 @@
+# CI：三个系统各跑一次 TypeScript 编译 + 全量测试。
+# 零 npm 依赖，无需 npm install，直接用 runner 自带的 Node。
+# Windows / Linux 的桌面客户端尚不存在，这里只验证核心层（服务、金库、云驱动、CLI、网页端载荷）。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: build + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build (TS -> JS; macOS additionally builds the native app)
+        run: node scripts/build.mjs
+
+      - name: Run test suite
+        run: node --test ./dist/tests/noship.test.js
