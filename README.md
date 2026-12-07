@@ -141,7 +141,7 @@ Only Alibaba Cloud has been exercised against a real account (balance, prices, o
 
 ## Requirements
 
-- To **run** the macOS client: nothing — since v0.6.0 the app embeds a standalone core binary built with `bun build --compile`; no Node.js or other runtime is required.
+- To **run** the macOS client: nothing — since v0.7.0 the app embeds a standalone core binary built with `bun build --compile`; no Node.js or other runtime is required.
 - macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes) is also bundled with Windows 10+ and common Linux distributions.
 - To **develop**: Node.js 22.13+ **or** [Bun](https://bun.sh) 1.4+ (Bun also produces the standalone binary; CI installs it automatically). On Windows / Linux: `git clone`, build, then `node dist/main/index.js` / `./dist/bin/noship --serve` (web UI at `http://127.0.0.1:17788`) or the `noship` CLI. CI builds, tests and smoke-tests the standalone binary on all three systems.
 - A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—"). See [Required API permissions](#required-api-permissions) for the exact actions.
@@ -208,7 +208,7 @@ Tencent Cloud and Volcengine also bill by traffic; whether they offer a free quo
 ### Option 1: macOS release archive
 
 1. Download `No-Ship-<version>-macos-arm64.zip` from the [Releases](https://github.com/icecoolr1/noship/releases) page and unzip it.
-2. No other dependencies — the app embeds its own standalone core (since v0.6.0; before that a Node.js 22.13+ install was required).
+2. No other dependencies — the app embeds its own standalone core (since v0.7.0; before that a Node.js 22.13+ install was required).
 3. The app is **ad-hoc signed and not notarized**. Move it to `/Applications`, then on first launch right-click → **Open**, or run:
 
    ```bash

@@ -141,7 +141,7 @@ open dist/mac/No-Ship.app     # macOS
 
 ## 环境要求
 
-- **运行** macOS 客户端：什么都不用装——v0.6.0 起应用内嵌 `bun build --compile` 产出的独立核心二进制，不再依赖 Node.js 或任何运行时。
+- **运行** macOS 客户端：什么都不用装——v0.7.0 起应用内嵌 `bun build --compile` 产出的独立核心二进制，不再依赖 Node.js 或任何运行时。
 - 构建或运行原生应用需要 macOS；需要系统自带的 `ssh` 命令（用于部署和管理节点），Windows 10+ 和常见 Linux 发行版也已内置。
 - **开发**：Node.js 22.13 及以上，或 [Bun](https://bun.sh) 1.4 及以上（独立二进制由 Bun 编译，CI 会自动安装）。Windows / Linux：`git clone` 后构建，然后 `node dist/main/index.js` / `./dist/bin/noship --serve`（网页界面在 `http://127.0.0.1:17788`）或 `noship` CLI。三个系统上的构建、测试和独立二进制冒烟均由 CI 覆盖。
 - 带 AccessKey 的云账号。建议使用**子账号**，权限包括：ECS/CVM 实例与镜像读写、VPC / 子网 / 安全组读写、账单余额只读（可选，无此权限时余额显示「—」）。具体的 API 动作见[所需的云 API 权限](#所需的云-api-权限)。
@@ -208,7 +208,7 @@ No-Ship 创建的实例都是 VPC 网络，公网带宽**按使用流量计费**
 ### 方式一：macOS release 压缩包
 
 1. 从 [Releases](https://github.com/icecoolr1/noship/releases) 下载 `No-Ship-<版本>-macos-arm64.zip` 并解压。
-2. 无需安装任何依赖——应用内嵌独立核心二进制（v0.6.0 起；此前需要自行安装 Node.js 22.13+）。
+2. 无需安装任何依赖——应用内嵌独立核心二进制（v0.7.0 起；此前需要自行安装 Node.js 22.13+）。
 3. 应用仅做 **ad-hoc 签名，未公证**。请移到 `/Applications`，首次启动时右键 →「打开」，或执行：
 
    ```bash
