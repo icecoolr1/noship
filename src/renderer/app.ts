@@ -22,9 +22,9 @@ import type {
 import { renderQrSvg } from './qrcode.js';
 import { keyToSequence, TerminalEmulator } from './terminal.js';
 import { LANG_PREFS, LANG_STORAGE_KEY, getLang, localeOf, parsePref, resolveLang, setLang, t, type LangPref } from './i18n.js';
+import { THEMES, THEME_LABEL_KEYS, THEME_STORAGE_KEY, THEME_TONES, parseTheme, resolveSkin, type ThemePref } from './themes.js';
 
 type View = 'tasks' | 'static' | 'monitor' | 'terminal' | 'vault' | 'clash' | 'billing';
-type ThemePref = 'system' | 'dark' | 'light';
 
 interface TermState {
   nodeId: string;
@@ -94,6 +94,8 @@ interface AppState {
   toasts: Array<{ id: number; msg: string; type: 'info' | 'error' }>;
   busy: boolean;
   theme: ThemePref;
+  /** 皮肤菜单是否展开 */
+  skinMenuOpen: boolean;
   /** 界面语言偏好：跟随系统 / zh-CN / en，与主题一样存 localStorage */
   langPref: LangPref;
 }
@@ -165,7 +167,8 @@ const state: AppState = {
   confirmPanic: false,
   toasts: [],
   busy: false,
-  theme: (localStorage.getItem('noship-theme') as ThemePref) || 'system',
+  theme: parseTheme(localStorage.getItem(THEME_STORAGE_KEY)),
+  skinMenuOpen: false,
   langPref: parsePref(localStorage.getItem(LANG_STORAGE_KEY)),
 };
 
@@ -254,11 +257,19 @@ function icon(name: string, size = 16): string {
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ''}</svg>`;
 }
 
+const systemLightQuery = window.matchMedia('(prefers-color-scheme: light)');
+
+/** 应用皮肤：在 <html> 上写 data-theme（具体皮肤）与 data-tone（明暗基调）；跟随系统时按系统明暗选 dark / light */
 function applyTheme(): void {
   const root = document.documentElement;
-  if (state.theme === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', state.theme);
+  const skin = resolveSkin(state.theme, systemLightQuery.matches);
+  root.setAttribute('data-theme', skin);
+  root.setAttribute('data-tone', THEME_TONES[skin]);
 }
+
+systemLightQuery.addEventListener('change', () => {
+  if (state.theme === 'system') applyTheme();
+});
 
 /** 应用界面语言：更新 <html lang>，并通知 macOS 原生壳同步托盘与菜单栏的语言 */
 function applyLanguage(): void {
@@ -540,13 +551,20 @@ function renderSidebar(): string {
     { id: 'clash', label: t('nav.clash'), icon: 'link' },
     { id: 'billing', label: t('nav.billing'), icon: 'chart' },
   ];
-  const themeIcon = state.theme === 'dark' ? 'moon' : state.theme === 'light' ? 'sun' : 'monitor';
-  const themeText = t(state.theme === 'dark' ? 'theme.dark' : state.theme === 'light' ? 'theme.light' : 'theme.system');
+  const themeText = t(THEME_LABEL_KEYS[state.theme]);
+  const skinSwatch = (id: ThemePref): string => (id === 'system' ? icon('monitor', 14) : `<i class="skin-dot" data-theme="${id}"></i>`);
+  const skinMenu = state.skinMenuOpen
+    ? `<div class="skin-menu" role="menu" aria-label="${t('theme.menu')}">
+        ${THEMES.map(
+          (id) =>
+            `<button role="menuitemradio" aria-checked="${state.theme === id}" class="${state.theme === id ? 'active' : ''}" data-skin="${id}">${skinSwatch(id)}<span>${t(THEME_LABEL_KEYS[id])}</span></button>`
+        ).join('')}
+      </div>`
+    : '';
   const langText = t(state.langPref === 'system' ? 'lang.system' : state.langPref === 'zh-CN' ? 'lang.zh' : 'lang.en');
   return `
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark"></div>
         <div class="brand-text">
           <div class="brand-name">No-Ship</div>
           <div class="brand-sub">${esc(t('brand.sub', { version: state.status?.version ?? 'v2' }))}</div>
@@ -571,7 +589,10 @@ function renderSidebar(): string {
           <div class="foot-row muted"><span>${t('common.burnRate')}</span><strong class="mono">¥${burn.toFixed(3)}/h</strong></div>
         </div>
         <div class="foot-actions">
-          <button class="ghost-btn" id="btn-theme" title="${t('theme.title', { theme: themeText })}">${icon(themeIcon)}<span>${themeText}</span></button>
+          <div class="skin-wrap">
+            <button class="ghost-btn" id="btn-theme" aria-haspopup="menu" aria-expanded="${state.skinMenuOpen}" title="${t('theme.title', { theme: themeText })}">${skinSwatch(state.theme)}<span>${themeText}</span></button>
+            ${skinMenu}
+          </div>
           <button class="ghost-btn" id="btn-lang" title="${t('lang.title', { lang: langText })}">${icon('globe')}<span>${langText}</span></button>
           <button class="ghost-btn danger ${state.confirmPanic ? 'armed' : ''}" id="btn-panic" ${state.nodes.length === 0 || state.busy ? 'disabled' : ''} title="${t('panic.title')}">
             ${icon('bolt')}<span>${state.confirmPanic ? t('panic.confirm') : t('panic.label')}</span>
@@ -1584,9 +1605,16 @@ function bindEvents(): void {
     auditObserver.observe(sentinel);
   }
 
-  on('#btn-theme', 'click', () => {
-    state.theme = state.theme === 'system' ? 'dark' : state.theme === 'dark' ? 'light' : 'system';
-    localStorage.setItem('noship-theme', state.theme);
+  on('#btn-theme', 'click', (_el, ev) => {
+    ev.stopPropagation();
+    state.skinMenuOpen = !state.skinMenuOpen;
+    renderApp();
+  });
+  on('[data-skin]', 'click', (el, ev) => {
+    ev.stopPropagation();
+    state.theme = parseTheme(el.dataset.skin);
+    state.skinMenuOpen = false;
+    localStorage.setItem(THEME_STORAGE_KEY, state.theme);
     applyTheme();
     renderApp();
   });
@@ -2051,6 +2079,10 @@ async function launchSpot(): Promise<void> {
 }
 
 document.addEventListener('click', (ev) => {
+  if (state.skinMenuOpen && !(ev.target as Element | null)?.closest('.skin-wrap')) {
+    state.skinMenuOpen = false;
+    renderApp();
+  }
   if (state.renewMenuId && !(ev.target as Element | null)?.closest('.task-renew')) {
     state.renewMenuId = '';
     renderApp();
@@ -2058,6 +2090,11 @@ document.addEventListener('click', (ev) => {
 });
 
 document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && state.skinMenuOpen) {
+    state.skinMenuOpen = false;
+    renderApp();
+    return;
+  }
   if (ev.key === 'Escape' && state.renewMenuId) {
     state.renewMenuId = '';
     renderApp();

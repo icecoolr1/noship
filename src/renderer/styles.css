@@ -1,31 +1,133 @@
 /* No-Ship Desktop — Antigravity-inspired agent manager UI
- * 所有颜色均来自下方 CSS 变量；深色为默认，跟随系统或手动切换浅色。
+ * 界面颜色全部来自 CSS 变量。每个皮肤只声明下面的 --sk-* 原色，其余变量由原色推导。
+ * 新增皮肤：在 themes.ts 的 THEMES / THEME_TONES 登记，补 i18n 文案，并在此写一段
+ * [data-theme='<id>'] 原色；浅色皮肤在 THEME_TONES 里标记为 light（见 applyTheme）。
+ * 选择器不带 :root，菜单里的色块元素也能直接读到对应皮肤的原色。
  */
+
+/* ---------------------------------------------------------------- 皮肤原色 */
+
+:root,
+[data-theme='dark'] {
+  --sk-paper: oklch(0.21 0.012 260);
+  --sk-deep: oklch(0.18 0.012 260);
+  --sk-ink: oklch(0.93 0.008 260);
+  --sk-spot: oklch(0.7 0.15 45);
+  --sk-spot-strong: oklch(0.78 0.13 50);
+  --sk-second: var(--sk-spot);
+}
+
+[data-theme='light'] {
+  --sk-paper: oklch(0.968 0.014 86);
+  --sk-deep: oklch(0.945 0.018 84);
+  --sk-ink: oklch(0.19 0.014 58);
+  --sk-spot: oklch(0.585 0.19 33);
+  --sk-spot-strong: oklch(0.52 0.19 32);
+  --sk-second: var(--sk-spot);
+}
+
+/* 朱拓银杏：暖纸 + 朱砂，衬线大写标题 */
+[data-theme='ginkgo'] {
+  --sk-paper: oklch(0.968 0.014 86);
+  --sk-deep: oklch(0.945 0.018 84);
+  --sk-ink: oklch(0.19 0.014 58);
+  --sk-spot: oklch(0.585 0.19 33);
+  --sk-spot-strong: oklch(0.52 0.19 32);
+  --sk-second: var(--sk-spot);
+  --sk-grain: 0.06;
+  --font-display: Didot, 'Bodoni 72', 'Bodoni Moda', 'Playfair Display', 'Songti SC', 'STSong', ui-serif, serif;
+  --title-weight: 400;
+  --title-track: 0.06em;
+  --title-case: uppercase;
+  --title-size: 23px;
+}
+
+/* 观景殿：纯白 + 靛蓝 + 荧光黄，直角，无衬线粗标题 */
+[data-theme='hall'] {
+  --sk-paper: oklch(0.995 0.001 270);
+  --sk-deep: oklch(0.985 0.003 270);
+  --sk-ink: oklch(0.15 0.006 270);
+  --sk-spot: #2936b3;
+  --sk-spot-strong: #222e9b;
+  --sk-second: oklch(0.93 0.21 114);
+  --font: 'Helvetica Neue', 'Neue Haas Grotesk Display Pro', Inter, Arial, 'PingFang SC', sans-serif;
+  --font-display: 'Helvetica Neue', 'Neue Haas Grotesk Display Pro', Inter, Arial, 'PingFang SC', sans-serif;
+  --title-weight: 700;
+  --title-track: -0.045em;
+  --title-size: 21px;
+  --radius: 0px;
+  --radius-sm: 0px;
+}
+
+/* 叶脉留真：暖灰纸 + 红棕 + 鼠尾草绿，衬线大写标题，纸纹更重 */
+[data-theme='leaf'] {
+  --sk-paper: oklch(0.972 0.008 35);
+  --sk-deep: oklch(0.948 0.011 38);
+  --sk-ink: oklch(0.24 0.012 40);
+  --sk-spot: oklch(0.5 0.13 22);
+  --sk-spot-strong: oklch(0.45 0.13 22);
+  --sk-second: oklch(0.58 0.07 140);
+  --sk-grain: 0.1;
+  --font-display: 'Big Caslon', 'Libre Caslon Display', Baskerville, 'Times New Roman', 'Songti SC', 'STSong', serif;
+  --title-weight: 500;
+  --title-track: 0.03em;
+  --title-case: uppercase;
+  --title-size: 22px;
+  --radius: 6px;
+  --radius-sm: 3px;
+}
+
+/* Epinephrine：近黑偏紫 + 橙 + 品红 */
+[data-theme='epinephrine'] {
+  --sk-paper: oklch(0.17 0.02 330);
+  --sk-deep: oklch(0.14 0.02 330);
+  --sk-ink: oklch(0.94 0.01 20);
+  --sk-spot: oklch(0.72 0.19 38);
+  --sk-spot-strong: oklch(0.78 0.17 45);
+  --sk-second: oklch(0.68 0.22 350);
+}
+
+/* ---------------------------------------------------------------- 推导变量（默认按深色） */
+
+/* 可被皮肤覆盖的默认值：用 :where() 把优先级降到 0，皮肤块里的同名变量才能生效 */
+:where(:root) {
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-display: var(--font);
+  --mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --title-weight: 600;
+  --title-track: 0.2px;
+  --title-case: none;
+  --title-size: 20px;
+  --sk-grain: 0;
+}
 
 :root {
   color-scheme: dark;
-  --bg: #0b0c0e;
-  --bg-sidebar: #101113;
-  --surface: #15161a;
-  --surface-2: #1b1c20;
-  --surface-hover: #212227;
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.13);
-  --text: #e8eaed;
-  --text-2: #9aa0a6;
-  --text-3: #6b7075;
-  --accent: #8ab4f8;
-  --accent-strong: #4285f4;
-  --accent-soft: rgba(138, 180, 248, 0.12);
-  --on-accent: #0b0c0e;
+
+  --bg: var(--sk-paper);
+  --bg-sidebar: var(--sk-deep);
+  --surface: color-mix(in oklch, var(--sk-paper), var(--sk-ink) 5%);
+  --surface-2: color-mix(in oklch, var(--sk-paper), var(--sk-ink) 9%);
+  --surface-hover: color-mix(in oklch, var(--sk-paper), var(--sk-ink) 13%);
+  --border: color-mix(in srgb, var(--sk-ink) 9%, transparent);
+  --border-strong: color-mix(in srgb, var(--sk-ink) 17%, transparent);
+  --text: var(--sk-ink);
+  --text-2: color-mix(in oklch, var(--sk-ink) 68%, var(--sk-paper));
+  --text-3: color-mix(in oklch, var(--sk-ink) 46%, var(--sk-paper));
+  --accent: var(--sk-spot);
+  --accent-strong: var(--sk-spot-strong);
+  --accent-soft: color-mix(in srgb, var(--sk-spot) 14%, transparent);
+  --on-accent: var(--sk-deep);
   --ok: #81c995;
   --ok-soft: rgba(129, 201, 149, 0.12);
   --warn: #fdd663;
   --warn-soft: rgba(253, 214, 99, 0.1);
   --danger: #f28b82;
   --danger-soft: rgba(242, 139, 130, 0.12);
-  --grad: linear-gradient(135deg, #4285f4 0%, #9b72cb 55%, #d96570 100%);
-  --grad-soft: linear-gradient(135deg, rgba(66, 133, 244, 0.22), rgba(155, 114, 203, 0.18), rgba(217, 101, 112, 0.14));
+  --grad: linear-gradient(135deg, var(--sk-spot-strong) 0%, var(--sk-second) 100%);
+  --grad-soft: linear-gradient(135deg, color-mix(in srgb, var(--sk-spot) 22%, transparent), color-mix(in srgb, var(--sk-second) 16%, transparent));
   --shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --qr-fg: #101114;
@@ -46,27 +148,19 @@
   --ansi-13: #d7aefb;
   --ansi-14: #a1e4f2;
   --ansi-15: #e8eaed;
-  --radius: 14px;
-  --radius-sm: 9px;
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }
 
-:root[data-theme='light'] {
+/* 浅色基调：由 applyTheme 在 <html> 上写 data-tone="light" */
+:root[data-tone='light'] {
   color-scheme: light;
-  --bg: #f7f8fa;
-  --bg-sidebar: #f0f2f5;
-  --surface: #ffffff;
-  --surface-2: #f6f7f9;
-  --surface-hover: #eef0f3;
-  --border: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.14);
-  --text: #1f1f1f;
-  --text-2: #5f6368;
-  --text-3: #8a8f94;
-  --accent: #1a73e8;
-  --accent-strong: #1a73e8;
-  --accent-soft: rgba(26, 115, 232, 0.1);
+  --surface: color-mix(in oklch, var(--sk-paper), white 65%);
+  --surface-2: var(--sk-deep);
+  --surface-hover: color-mix(in oklch, var(--sk-deep), var(--sk-ink) 5%);
+  --border: color-mix(in srgb, var(--sk-ink) 10%, transparent);
+  --border-strong: color-mix(in srgb, var(--sk-ink) 18%, transparent);
+  --text-2: color-mix(in oklch, var(--sk-ink) 72%, var(--sk-paper));
+  --text-3: color-mix(in oklch, var(--sk-ink) 52%, var(--sk-paper));
+  --accent-soft: color-mix(in srgb, var(--sk-spot) 10%, transparent);
   --on-accent: #ffffff;
   --ok: #188038;
   --ok-soft: rgba(24, 128, 56, 0.1);
@@ -74,11 +168,10 @@
   --warn-soft: rgba(249, 171, 0, 0.14);
   --danger: #d93025;
   --danger-soft: rgba(217, 48, 37, 0.09);
-  --grad-soft: linear-gradient(135deg, rgba(66, 133, 244, 0.14), rgba(155, 114, 203, 0.12), rgba(217, 101, 112, 0.1));
+  --grad-soft: linear-gradient(135deg, color-mix(in srgb, var(--sk-spot) 14%, transparent), color-mix(in srgb, var(--sk-second) 12%, transparent));
   --shadow: 0 10px 34px rgba(30, 40, 60, 0.12);
   --shadow-sm: 0 1px 2px rgba(30, 40, 60, 0.08);
   --qr-fg: #1f1f1f;
-  --qr-bg: #ffffff;
   --ansi-0: #3c4043;
   --ansi-1: #d93025;
   --ansi-2: #188038;
@@ -97,51 +190,16 @@
   --ansi-15: #1f1f1f;
 }
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']) {
-    color-scheme: light;
-    --bg: #f7f8fa;
-    --bg-sidebar: #f0f2f5;
-    --surface: #ffffff;
-    --surface-2: #f6f7f9;
-    --surface-hover: #eef0f3;
-    --border: rgba(0, 0, 0, 0.08);
-    --border-strong: rgba(0, 0, 0, 0.14);
-    --text: #1f1f1f;
-    --text-2: #5f6368;
-    --text-3: #8a8f94;
-    --accent: #1a73e8;
-    --accent-strong: #1a73e8;
-    --accent-soft: rgba(26, 115, 232, 0.1);
-    --on-accent: #ffffff;
-    --ok: #188038;
-    --ok-soft: rgba(24, 128, 56, 0.1);
-    --warn: #b06000;
-    --warn-soft: rgba(249, 171, 0, 0.14);
-    --danger: #d93025;
-    --danger-soft: rgba(217, 48, 37, 0.09);
-    --grad-soft: linear-gradient(135deg, rgba(66, 133, 244, 0.14), rgba(155, 114, 203, 0.12), rgba(217, 101, 112, 0.1));
-    --shadow: 0 10px 34px rgba(30, 40, 60, 0.12);
-    --shadow-sm: 0 1px 2px rgba(30, 40, 60, 0.08);
-    --qr-fg: #1f1f1f;
-    --qr-bg: #ffffff;
-  --ansi-0: #3c4043;
-  --ansi-1: #d93025;
-  --ansi-2: #188038;
-  --ansi-3: #b06000;
-  --ansi-4: #1a73e8;
-  --ansi-5: #9334e6;
-  --ansi-6: #007b83;
-  --ansi-7: #80868b;
-  --ansi-8: #5f6368;
-  --ansi-9: #c5221f;
-  --ansi-10: #0d652d;
-  --ansi-11: #8a4b00;
-  --ansi-12: #174ea6;
-  --ansi-13: #7627bb;
-  --ansi-14: #00636a;
-  --ansi-15: #1f1f1f;
-  }
+/* 纸纹：整页叠一层极淡的噪点，强度由皮肤的 --sk-grain 决定（0 即关闭） */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: var(--sk-grain);
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
 * {
@@ -245,32 +303,17 @@ code {
 
 .brand {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 1px;
   padding: 2px 8px 14px;
 }
 
-.brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--grad);
-  position: relative;
-  box-shadow: 0 0 18px rgba(66, 133, 244, 0.35);
-}
-
-.brand-mark::after {
-  content: '';
-  position: absolute;
-  inset: 7px;
-  border-radius: 50%;
-  background: var(--bg-sidebar);
-}
-
 .brand-name {
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: var(--title-weight);
   font-size: 14.5px;
-  letter-spacing: 0.2px;
+  letter-spacing: var(--title-track);
+  text-transform: var(--title-case);
 }
 
 .brand-sub {
@@ -402,6 +445,71 @@ code {
   background: var(--danger-soft);
 }
 
+/* 皮肤菜单：点击侧边栏的皮肤按钮向上弹出，色块直接读取对应皮肤的原色 */
+.skin-wrap {
+  position: relative;
+  display: flex;
+}
+
+.skin-wrap > .ghost-btn {
+  flex: 1;
+}
+
+.skin-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 188px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: var(--shadow);
+  animation: toast-in 0.12s ease-out;
+}
+
+.skin-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.skin-menu button:hover,
+.skin-menu button:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+  outline: none;
+}
+
+.skin-menu button.active {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.skin-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, var(--sk-paper) 50%, var(--sk-spot) 50%);
+}
+
+.ghost-btn .skin-dot {
+  width: 12px;
+  height: 12px;
+}
+
 .dot {
   width: 7px;
   height: 7px;
@@ -440,9 +548,11 @@ code {
 
 .header h1 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  font-family: var(--font-display);
+  font-size: var(--title-size);
+  font-weight: var(--title-weight);
+  letter-spacing: var(--title-track);
+  text-transform: var(--title-case);
 }
 
 .header p {
