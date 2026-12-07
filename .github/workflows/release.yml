@@ -22,6 +22,10 @@ jobs:
         with:
           node-version: '22'
 
+      # bun 只是构建工具：--release 用它把核心编译成独立二进制内嵌进 .app，最终用户不需要任何运行时
+      - name: Install bun (build-time tool only)
+        run: npm install -g bun
+
       - name: Build and run test suite
         run: |
           node scripts/build.mjs
