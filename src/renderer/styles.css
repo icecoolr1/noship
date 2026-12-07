@@ -202,64 +202,82 @@ body::before {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-/* 拓印背景：朱拓银杏 / 叶脉留真在主区域背后铺一层点画叶片插画，右侧竖排题款。
- * 插画是内联 SVG（feTurbulence 阈值化生成点画纹理，叶脉用 mask 挖出），不需要额外资源文件。
- * 层级：.main 建立独立层叠上下文，插画 z-index:-1 在所有内容之下；题款只读、不拦截鼠标。 */
-:root[data-theme='ginkgo'],
-:root[data-theme='leaf'] {
-  --skin-art-y: -30px;
-  --skin-art-x: 42px;
-}
-
+/* 拓印：错落的小印与右下大叶固定在内容背后，不参与滚动布局。 */
 :root[data-theme='ginkgo'] {
-  --skin-art-opacity: 0.52;
-  --skin-art-size: 192px;
   --skin-caption: '朱拓银杏 · VERMILION RUBBING';
-  --skin-caption-color: var(--sk-spot);
-  --skin-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><defs><filter id='s' color-interpolation-filters='sRGB' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='1' seed='4' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  14 0 0 0 -6.3' result='a'/><feComposite in='SourceGraphic' in2='a' operator='in'/></filter><mask id='m'><path fill='white' d='M200 330C150 300 80 240 46 168C80 120 130 84 190 70L200 112L210 70C270 84 320 120 354 168C320 240 250 300 200 330Z'/><g fill='none' stroke='black' stroke-linecap='round' stroke-width='2.2'><path d='M200 324L60 150'/><path d='M200 324L96 108'/><path d='M200 324L136 84'/><path d='M200 324L172 72'/><path d='M200 324L200 66'/><path d='M200 324L228 72'/><path d='M200 324L264 84'/><path d='M200 324L304 108'/><path d='M200 324L340 150'/><path d='M200 324L120 200'/><path d='M200 324L280 200'/></g></mask></defs><g filter='url(%23s)'><g mask='url(%23m)'><path fill='%23d96a52' d='M200 330C150 300 80 240 46 168C80 120 130 84 190 70L200 112L210 70C270 84 320 120 354 168C320 240 250 300 200 330Z'/></g><path fill='none' stroke='%23d96a52' stroke-linecap='round' stroke-width='6' d='M200 326L202 396'/></g></svg>");
+  --skin-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 690 560'>\
+<defs><linearGradient id='ink' x2='.35' y2='1'><stop stop-color='%23e5846d'/><stop offset='1' stop-color='%23cd6552'/></linearGradient>\
+<filter id='grain' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='.43' numOctaves='2' seed='7'/><feColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 8 0 0 0 -3.3' result='grain-alpha'/><feComposite in='SourceGraphic' in2='grain-alpha' operator='in' result='speckles'/><feComponentTransfer in='SourceGraphic' result='wash'><feFuncA type='linear' slope='.14'/></feComponentTransfer><feMerge><feMergeNode in='wash'/><feMergeNode in='speckles'/></feMerge></filter>\
+<g id='fan'><path fill='url(%23ink)' stroke='%23ad513d' stroke-width='1.4' d='M0 0C-18-13-43-14-73-29C-98-42-115-67-118-86C-120-96-112-101-103-100C-101-109-96-114-86-111C-81-119-72-124-62-119C-56-128-45-130-35-125C-26-132-12-130-7-122C-3-116-2-111 2-105C7-113 9-124 17-130C25-136 36-133 44-128C55-133 66-129 72-123C82-126 91-120 96-113C106-114 112-107 113-101C122-100 126-94 123-86C116-62 101-44 76-32C45-16 18-14 0 0Z'/>\
+<path fill='none' stroke='%23f9dfc3' stroke-width='1.35' stroke-linecap='round' d='M0-3Q-69-19-112-83M0-3Q-66-28-104-98M0-3Q-58-34-87-108M0-3Q-54-56-64-115M0-3Q-34-54-42-122M0-3Q-23-55-20-124M0-3Q-12-54-8-108M0-3Q4-64 2-102M0-3Q13-65 20-125M0-3Q31-65 42-124M0-3Q42-55 63-120M0-3Q55-55 83-114M0-3Q66-49 99-106M0-3Q70-40 112-97M0-3Q83-33 118-85M0-3Q79-25 106-64M-43-29Q-72-42-86-66M44-28Q69-39 83-59'/>\
+<path fill='none' stroke='%23a6503a' stroke-width='3' stroke-linecap='round' d='M0-1Q-8 19-2 37'/></g></defs>\
+<g filter='url(%23grain)'><use href='%23fan' transform='translate(194 260) rotate(-22) scale(.86)' opacity='.63'/><use href='%23fan' transform='translate(458 461) rotate(9) scale(2.02)' opacity='.93'/></g></svg>");
 }
 
 :root[data-theme='leaf'] {
-  --skin-art-opacity: 0.62;
-  --skin-art-size: 204px;
   --skin-caption: '叶脉留真 · VEINS OF LIFE';
-  --skin-caption-color: var(--sk-spot);
-  --skin-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><defs><filter id='s' color-interpolation-filters='sRGB' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='1' seed='11' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  14 0 0 0 -6.2' result='a'/><feComposite in='SourceGraphic' in2='a' operator='in'/></filter><mask id='m'><path fill='white' d='M200 396C120 340 78 250 100 160C116 92 166 46 200 20C234 46 284 92 300 160C322 250 280 340 200 396Z'/><g fill='none' stroke='black' stroke-linecap='round'><path stroke-width='5' d='M200 390L200 26'/><g stroke-width='2.8'><path d='M200 330Q152 312 110 262'/><path d='M200 272Q146 250 100 198'/><path d='M200 216Q152 196 114 148'/><path d='M200 164Q164 148 138 106'/><path d='M200 330Q248 312 290 262'/><path d='M200 272Q254 250 300 198'/><path d='M200 216Q248 196 286 148'/><path d='M200 164Q236 148 262 106'/><path d='M200 118Q186 106 178 84'/><path d='M200 118Q214 106 222 84'/></g></g></mask></defs><g transform='rotate(18 200 200)'><g filter='url(%23s)'><g mask='url(%23m)'><path fill='%2374926b' d='M200 396C120 340 78 250 100 160C116 92 166 46 200 20C234 46 284 92 300 160C322 250 280 340 200 396Z'/></g></g></g></svg>");
+  --skin-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 690 560'>\
+<defs><linearGradient id='ink' x2='.85' y2='.85'><stop stop-color='%239eab82'/><stop offset='1' stop-color='%23778f70'/></linearGradient>\
+<filter id='grain' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='2' seed='11'/><feColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 8 0 0 0 -3.3' result='grain-alpha'/><feComposite in='SourceGraphic' in2='grain-alpha' operator='in' result='speckles'/><feComponentTransfer in='SourceGraphic' result='wash'><feFuncA type='linear' slope='.14'/></feComponentTransfer><feMerge><feMergeNode in='wash'/><feMergeNode in='speckles'/></feMerge></filter>\
+<g id='floret' fill='none' stroke='%23c9a64c' stroke-linecap='round'><path stroke-width='2.6' d='M0 0Q-16-22-17-56M0 0Q-9-32-7-58M0 0Q8-29 4-56M0 0Q17-18 15-54M0 0Q22-13 26-48M0 0Q24-5 34-42M0 0Q-21-12-29-49M0 0Q-24-7-37-40'/><path stroke-width='3.2' stroke-dasharray='1 4' d='M-38-42Q-7-81 34-45M-33-34Q-2-68 29-37M-26-27Q-3-52 22-28'/></g>\
+<g id='leaf'><path fill='url(%23ink)' stroke='%23647753' stroke-width='1.4' d='M0 0C-21-3-43-18-53-36L-49-38Q-62-49-63-62L-58-62Q-67-75-64-87L-60-85Q-65-99-60-110L-56-108Q-58-124-49-134L-46-131Q-44-145-34-151L-32-147Q-26-159-17-164L-15-161Q-6-171 10-181Q12-172 22-164L19-162Q30-155 34-146L30-144Q45-134 49-122L44-121Q57-111 60-96L55-96Q65-83 63-70L58-72Q67-55 59-43L55-45Q57-30 43-19C29-7 14-3 0 0Z'/>\
+<g fill='none' stroke='%23f5edce' stroke-linecap='round'><path stroke-width='2.7' d='M0 0C9-49-2-98 10-177'/><path stroke-width='1.5' d='M3-20Q-32-25-48-39M4-42Q-32-51-58-67M4-65Q-31-72-60-88M3-88Q-26-98-54-111M4-110Q-24-121-43-134M6-131Q-16-142-30-149M8-151Q-7-156-14-163M2-18Q33-27 54-43M4-39Q36-46 57-69M4-61Q35-68 55-94M3-85Q33-93 44-119M4-108Q26-116 32-142M6-130Q21-140 21-159'/><path stroke-width='.8' opacity='.8' d='M-22-29Q-31-42-44-47M-21-53Q-33-67-49-71M-20-74Q-32-89-51-93M-18-96Q-26-110-44-116M-13-119Q-24-132-34-135M26-30Q33-42 48-50M27-51Q32-63 51-73M24-73Q29-86 45-95M22-96Q28-111 38-120M19-117Q20-131 28-141'/></g>\
+<path fill='none' stroke='%23647753' stroke-width='3' stroke-linecap='round' d='M0-1Q-5 16-10 36'/></g></defs>\
+<g filter='url(%23grain)'><g transform='translate(221 144) rotate(-15) scale(1.15)' opacity='.73'><use href='%23floret'/><use href='%23floret' transform='rotate(120)'/><use href='%23floret' transform='rotate(240)'/></g><use href='%23leaf' transform='translate(221 352) rotate(-22) scale(.6)' opacity='.38'/><use href='%23leaf' transform='translate(426 512) rotate(20) scale(2.86)' opacity='.95'/></g></svg>");
 }
 
-:root[data-theme='ginkgo'] .main,
-:root[data-theme='leaf'] .main {
+.skin-artwork {
+  display: none;
+}
+
+:root:where([data-theme='ginkgo'], [data-theme='leaf']) .main {
   isolation: isolate;
 }
 
-:root[data-theme='ginkgo'] .main::before,
-:root[data-theme='leaf'] .main::before {
-  content: '';
+:root:where([data-theme='ginkgo'], [data-theme='leaf']) .skin-artwork {
+  display: block;
   position: absolute;
-  inset: 0;
+  inset: clamp(92px, 14%, 128px) 0 0;
   z-index: -1;
   pointer-events: none;
-  opacity: var(--skin-art-opacity);
-  background-image: var(--skin-art);
-  background-repeat: no-repeat;
-  background-position: right var(--skin-art-x) top var(--skin-art-y);
-  background-size: auto var(--skin-art-size);
 }
 
-:root[data-theme='ginkgo'] .main::after,
-:root[data-theme='leaf'] .main::after {
+.skin-artwork::before {
+  content: '';
+  position: absolute;
+  inset: 0 clamp(24px, 3vw, 46px) 8px auto;
+  width: min(76%, 890px);
+  background: var(--skin-art) right bottom / contain no-repeat;
+}
+
+.skin-artwork::after {
   content: var(--skin-caption);
   position: absolute;
-  z-index: 2;
-  top: 54px;
-  right: 14px;
-  pointer-events: none;
+  top: 0;
+  right: clamp(6px, 1.2vw, 18px);
   writing-mode: vertical-rl;
-  font-family: var(--font-display);
-  font-size: 9px;
-  letter-spacing: 0.32em;
-  color: color-mix(in srgb, var(--skin-caption-color) 82%, var(--sk-ink));
-  opacity: 0.9;
+  white-space: nowrap;
+  color: var(--sk-spot-strong);
+  font: 600 10px / 1 var(--font-display);
+  letter-spacing: 0.24em;
+}
+
+:root:where([data-theme='ginkgo'], [data-theme='leaf']) .launch + .empty.compact > :is(h2, p) {
+  background: var(--bg);
+  box-shadow: 0 0 16px 8px var(--bg);
+  border-radius: 4px;
+}
+
+@media (max-width: 720px) {
+  .skin-artwork::before {
+    width: min(88%, 890px);
+  }
+}
+
+@media (max-height: 460px) {
+  .skin-artwork::after {
+    display: none;
+  }
 }
 
 * {
