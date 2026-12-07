@@ -119,6 +119,7 @@ Then: **Credentials** → add an AccessKey → **Spot nodes** → pick region / 
 ## Features
 
 - **Pure TypeScript, no npm dependencies.** Cloud API signing, ACME, ECDSA/Ed25519, AES-GCM, QR code rendering and the local HTTP server are all implemented on top of the Node.js standard library. SSH is done by calling the system `ssh`.
+- **Multi-cloud, no vendor lock-in.** Every cloud sits behind one driver interface, so no single provider is required: use any one, mix several, or move between them freely. Nodes are plain sing-box on a standard Linux host and the output is a standard Mihomo / Clash config, so nothing ties you to a particular cloud. Any host reachable over SSH can also be onboarded as a static node, and [adding a provider](#adding-a-cloud-provider) only means implementing the driver.
 - **Three clouds.** Alibaba Cloud (ECS), Tencent Cloud (CVM) and Volcengine (ECS): credential validation and balance lookup, live regions, live instance types with spot prices and stock, ordering, status sync and release.
 - **Direct connection.** Generated configs point at the cloud host's public IP; your machine never relays traffic.
 - **Protocols.** VLESS + Reality, Hysteria 2, TUIC v5, Shadowsocks-2022 (via sing-box on the node).
