@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-07
+
+### Removed
+
+- The "New task" button in the sidebar. On the default Tasks page with the launch form expanded it only moved focus to the region field, so it looked like it did nothing. The `⌘K` / `Ctrl+K` shortcut keeps the same behaviour: switch to the Tasks page, expand the form and focus the region field ([#20](https://github.com/icecoolr1/noship/issues/20)).
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
@@ -77,7 +83,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/icecoolr1/noship/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/icecoolr1/noship/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/icecoolr1/noship/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/icecoolr1/noship/compare/v0.2.0...v0.2.1
