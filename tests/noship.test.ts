@@ -31,6 +31,7 @@ import { makeFakeCloud } from './fakeCloud.js';
 import { TerminalEmulator, keyToSequence } from '../renderer/terminal.js';
 import { buildTerminalSshArgs, type TerminalProcess, type TerminalSpawner } from '../main/terminal/sessions.js';
 import { parseSshMetrics } from '../main/metrics/collector.js';
+import { LANG_PREFS, getLang, localeOf, parsePref, resolveLang, setLang, t as tr, tables } from '../renderer/i18n.js';
 
 const STATIC_IP = '203.0.113.50';
 
@@ -1407,4 +1408,56 @@ test('阿里云：节点就绪时静默安装一次云监控插件，失败不�
     t.close();
     fs.rmSync(t.tmpDir, { recursive: true, force: true });
   }
+});
+
+test('界面语言：中英文案表的 key 与占位符完全一致', () => {
+  const { 'zh-CN': zh, en } = tables();
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort(), '两种语言的 key 集合必须相同');
+  const placeholders = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();
+  for (const key of Object.keys(zh) as Array<keyof typeof zh>) {
+    assert.ok(zh[key].length > 0 && en[key].length > 0, `${key} 不能为空`);
+    assert.ok(!/[\u4e00-\u9fff]/.test(en[key]) || key === 'lang.zh', `${key} 的英文文案不应残留中文`);
+    assert.deepEqual(placeholders(en[key]), placeholders(zh[key]), `${key} 的占位符不一致`);
+  }
+  for (const key of ['theme.dark', 'launch.heading', 'nav.tasks']) assert.ok(!/[\u4e00-\u9fff]/.test(en[key]));
+  for (const key of ['theme.dark', 'launch.heading', 'nav.tasks']) assert.ok(/[\u4e00-\u9fff]/.test(zh[key]));
+});
+
+test('界面语言：跟随系统时中文系统用中文，其余回退英文；手动指定优先', () => {
+  assert.deepEqual(LANG_PREFS, ['system', 'zh-CN', 'en']);
+  assert.equal(resolveLang('system', 'zh-CN'), 'zh-CN');
+  assert.equal(resolveLang('system', 'zh-Hant-TW'), 'zh-CN');
+  assert.equal(resolveLang('system', 'zh'), 'zh-CN');
+  assert.equal(resolveLang('system', 'en-US'), 'en');
+  assert.equal(resolveLang('system', 'ja-JP'), 'en');
+  assert.equal(resolveLang('system', undefined), 'en');
+  assert.equal(resolveLang('zh-CN', 'en-US'), 'zh-CN');
+  assert.equal(resolveLang('en', 'zh-CN'), 'en');
+  assert.equal(parsePref('en'), 'en');
+  assert.equal(parsePref('zh-CN'), 'zh-CN');
+  assert.equal(parsePref('system'), 'system');
+  assert.equal(parsePref('xx'), 'system');
+  assert.equal(parsePref(null), 'system');
+});
+
+test('界面语言：t() 插值、冒号随语言变化、切换后即时生效', () => {
+  setLang('zh-CN');
+  assert.equal(getLang(), 'zh-CN');
+  assert.equal(localeOf(getLang()), 'zh-CN');
+  assert.equal(tr('nav.tasks'), '竞价节点');
+  assert.equal(tr('launch.buttonOne', { n: 1 }), '拉起 1 台节点');
+  assert.equal(tr('toast.scuttleAllPartial', { n: 2, m: 1, error: 'boom' }), '已销毁 2 个节点；1 个云端释放失败已保留：boom');
+
+  setLang('en');
+  assert.equal(getLang(), 'en');
+  assert.equal(localeOf(getLang()), 'en-US');
+  assert.equal(tr('nav.tasks'), 'Spot nodes');
+  assert.equal(tr('launch.buttonOne', { n: 1 }), 'Launch 1 node');
+  assert.equal(tr('launch.buttonMany', { n: 3 }), 'Launch 3 nodes');
+  assert.equal(tr('toast.scuttleAllPartial', { n: 2, m: 1, error: 'boom' }), 'Destroyed 2 nodes; 1 kept because their cloud release failed: boom');
+  assert.equal(tr('brand.sub', { version: 'v0.4.0' }), 'v0.4.0');
+
+  // 未提供的占位符原样保留，不会变成 undefined
+  assert.equal(tr('region.live'), 'Live · {n}');
+  setLang('zh-CN');
 });

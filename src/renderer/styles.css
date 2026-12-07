@@ -403,6 +403,11 @@ kbd {
   gap: 6px;
 }
 
+/* 主题 / 语言并排，自沉按钮独占一行 */
+.foot-actions #btn-panic {
+  grid-column: 1 / -1;
+}
+
 .ghost-btn {
   display: flex;
   align-items: center;
