@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
+### Added
+
+- A standalone core binary built with `bun build --compile` (Bun is a build-time tool only; the app still has zero npm dependencies). One binary, two modes: `noship` runs the CLI, `noship --serve` boots the local service and web UI, and the CLI's auto-start spawns itself with `--serve` instead of looking for `node`. The macOS release app embeds the binary and the native shell launches it directly, so **end users no longer need Node.js at all**. Runtime paths (web UI assets, data directory) are now resolved from the real executable location, because the module directory is virtual inside a Bun executable. `scripts/build.mjs` runs under both Node and Bun. CI gains a job that compiles the binary and smoke-tests `--serve`, the web UI and the CLI self-spawn on real macOS, Ubuntu and Windows runners ([#24](https://github.com/icecoolr1/noship/issues/24)).
+
+### Changed
+
+- The release notes and READMEs no longer tell users to install Node.js for the client; Node.js (or Bun) is only needed for development.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
@@ -99,7 +109,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/icecoolr1/noship/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/icecoolr1/noship/compare/v0.4.0...v0.4.1

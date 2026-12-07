@@ -33,3 +33,43 @@ jobs:
 
       - name: Run test suite
         run: node --test ./dist/tests/noship.test.js
+
+  # 独立二进制：bun build --compile 产出的 noship 在三个系统各自的真实 runner 上编译并冒烟，
+  # 保证"最终用户无需 Node.js"这个承诺在每个平台都成立。
+  standalone:
+    name: standalone binary (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install bun (build-time tool only)
+        run: npm install -g bun
+
+      - name: Build and compile the standalone binary
+        run: bun scripts/build.mjs
+
+      - name: Run test suite under bun
+        shell: bash
+        run: bun test ./dist/tests/noship.test.js
+
+      - name: Smoke test the standalone binary (serve + web UI + CLI self-spawn)
+        shell: bash
+        run: |
+          export NOSHIP_ADDR=127.0.0.1:17801 NOSHIP_DATA_DIR="$(mktemp -d)"
+          ./dist/bin/noship* --serve &
+          for i in $(seq 1 30); do curl -sf -m 2 "$NOSHIP_ADDR/api/v1/status" >/dev/null && break; sleep 1; done
+          curl -sf "$NOSHIP_ADDR/api/v1/status" | grep -q '"version"' || { echo "status api failed"; exit 1; }
+          curl -sf "$NOSHIP_ADDR/" | grep -q "No-Ship" || { echo "web ui failed"; exit 1; }
+          curl -sf -o /dev/null "$NOSHIP_ADDR/app.js" || { echo "app.js failed"; exit 1; }
+          kill %1 2>/dev/null || true
+          export NOSHIP_ADDR=127.0.0.1:17802 NOSHIP_DATA_DIR="$(mktemp -d)"
+          ./dist/bin/noship* status | grep -q "No-Ship" || { echo "cli self-spawn failed"; exit 1; }
+          curl -sf "$NOSHIP_ADDR/api/v1/status" | grep -q '"version"' || { echo "self-spawned daemon not reachable"; exit 1; }

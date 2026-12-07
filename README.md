@@ -141,9 +141,9 @@ Only Alibaba Cloud has been exercised against a real account (balance, prices, o
 
 ## Requirements
 
-- Node.js **22.13 or newer** (developed and tested on 24).
+- To **run** the macOS client: nothing — since v0.7.0 the app embeds a standalone core binary built with `bun build --compile`; no Node.js or other runtime is required.
 - macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes) is also bundled with Windows 10+ and common Linux distributions.
-- On Windows / Linux: `git clone`, `node scripts/build.mjs`, then `node dist/main/index.js` (web UI at `http://127.0.0.1:17788`) or `node bin/noship`. CI builds and tests these paths on all three systems.
+- To **develop**: Node.js 22.13+ **or** [Bun](https://bun.sh) 1.4+ (Bun also produces the standalone binary; CI installs it automatically). On Windows / Linux: `git clone`, build, then `node dist/main/index.js` / `./dist/bin/noship --serve` (web UI at `http://127.0.0.1:17788`) or the `noship` CLI. CI builds, tests and smoke-tests the standalone binary on all three systems.
 - A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—"). See [Required API permissions](#required-api-permissions) for the exact actions.
 - Spot nodes must be able to reach GitHub (to download sing-box). Remote subscription needs the node's TCP port 80 reachable from the public Internet; in mainland China regions port 80 may be blocked by the provider without ICP filing.
 
@@ -208,7 +208,7 @@ Tencent Cloud and Volcengine also bill by traffic; whether they offer a free quo
 ### Option 1: macOS release archive
 
 1. Download `No-Ship-<version>-macos-arm64.zip` from the [Releases](https://github.com/icecoolr1/noship/releases) page and unzip it.
-2. Install Node.js 22.13+ (for example `brew install node`). The app looks for `node` in `$NOSHIP_NODE`, `/opt/homebrew/bin`, `/usr/local/bin`, then your login shell's `PATH`.
+2. No other dependencies — the app embeds its own standalone core (since v0.7.0; before that a Node.js 22.13+ install was required).
 3. The app is **ad-hoc signed and not notarized**. Move it to `/Applications`, then on first launch right-click → **Open**, or run:
 
    ```bash
@@ -397,8 +397,9 @@ No-Ship stands on the shoulders of these open-source projects. Thank you to thei
 
 - **[sing-box](https://github.com/SagerNet/sing-box)** — the universal proxy platform that No-Ship deploys on each node to serve VLESS Reality, Hysteria 2, TUIC v5 and Shadowsocks-2022.
 - **[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)** — the Mihomo-based Clash client that No-Ship's generated subscriptions and one-click import target.
+- **[Bun](https://github.com/oven-sh/bun)** — the JavaScript runtime and bundler behind the standalone build: `bun build --compile` packs the local service and CLI into the single core binary embedded in the desktop client since v0.7.0, so users need no separate runtime. Bun is MIT-licensed and its runtime is redistributed inside that binary.
 
-No-Ship does not bundle or redistribute them: sing-box is downloaded on the cloud node at deployment time, and Clash Verge Rev is installed by you. Each project is governed by its own license; please follow it.
+sing-box and Clash Verge Rev are not bundled or redistributed: sing-box is downloaded on the cloud node at deployment time, and Clash Verge Rev is installed by you. Each project is governed by its own license; please follow it.
 
 ## License
 
