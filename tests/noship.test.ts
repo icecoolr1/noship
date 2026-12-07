@@ -32,6 +32,7 @@ import { TerminalEmulator, keyToSequence } from '../renderer/terminal.js';
 import { buildTerminalSshArgs, type TerminalProcess, type TerminalSpawner } from '../main/terminal/sessions.js';
 import { parseSshMetrics } from '../main/metrics/collector.js';
 import { LANG_PREFS, getLang, localeOf, parsePref, resolveLang, setLang, t as tr, tables } from '../renderer/i18n.js';
+import { THEMES, THEME_LABEL_KEYS, THEME_TONES, parseTheme, resolveSkin } from '../renderer/themes.js';
 
 const STATIC_IP = '203.0.113.50';
 
@@ -1460,4 +1461,27 @@ test('界面语言：t() 插值、冒号随语言变化、切换后即时生效'
   // 未提供的占位符原样保留，不会变成 undefined
   assert.equal(tr('region.live'), 'Live · {n}');
   setLang('zh-CN');
+});
+
+test('皮肤：清单、文案与 CSS 定义保持一致', () => {
+  const css = fs.readFileSync(new URL('../renderer/styles.css', import.meta.url), 'utf8');
+  const { 'zh-CN': zh, en } = tables();
+  assert.deepEqual(Object.keys(THEME_LABEL_KEYS).sort(), [...THEMES].sort(), '每个皮肤都要有文案 key');
+  for (const id of THEMES) {
+    assert.ok(THEME_LABEL_KEYS[id] in zh && THEME_LABEL_KEYS[id] in en, `${id} 缺少中英文文案`);
+    if (id === 'system') continue;
+    assert.ok(id in THEME_TONES, `${id} 缺少明暗基调`);
+    assert.ok(css.includes(`[data-theme='${id}']`), `styles.css 缺少皮肤 ${id} 的原色定义`);
+  }
+  assert.deepEqual(Object.keys(THEME_TONES).sort(), THEMES.filter((id) => id !== 'system').sort());
+});
+
+test('皮肤：旧偏好值继续有效，未知值回退为跟随系统，跟随系统按明暗选皮肤', () => {
+  for (const old of ['system', 'dark', 'light']) assert.equal(parseTheme(old), old);
+  assert.equal(parseTheme('ginkgo'), 'ginkgo');
+  assert.equal(parseTheme(null), 'system');
+  assert.equal(parseTheme('my-skin'), 'system');
+  assert.equal(resolveSkin('system', true), 'light');
+  assert.equal(resolveSkin('system', false), 'dark');
+  assert.equal(resolveSkin('hall', false), 'hall');
 });

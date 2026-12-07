@@ -71,7 +71,7 @@ Use spot nodes when you want disposable, cheap, short-lived nodes; use static no
 
 The UI is available in Chinese and English: it follows the system language by default, and the language button in the sidebar footer switches between System, 中文 and English (the macOS menu bar and tray follow along). The screenshots below show the Chinese UI on a simulated cloud (no real instances, no real keys); the IPs are documentation addresses.
 
-**Spot nodes** — launch form with live prices, and running nodes with latency, estimated cost and remaining TTL. Dark / light / follow-system themes are supported.
+**Spot nodes** — launch form with live prices, and running nodes with latency, estimated cost and remaining TTL. Skins: follow-system, Dark, Light, Ginkgo Rubbing, Viewing Hall, Leaf Vein and Epinephrine, picked from the skin menu in the sidebar.
 
 | Dark | Light |
 | --- | --- |
@@ -127,7 +127,7 @@ Then: **Credentials** → add an AccessKey → **Spot nodes** → pick region / 
 - **Cost guards.** Per-node TTL and budget limits, cloud-side scheduled release (Alibaba / Tencent) and an on-instance shutdown fallback.
 - **Encrypted vault ("No-Chamber").** Cloud AK/SK, node SSH private keys and protocol secrets are stored with per-secret AES-256-GCM envelope encryption; the key-encryption key is derived (HKDF-SHA256) from a hardware identifier plus a local seed. Secrets are zeroed in memory and overwritten on disk when a node is destroyed. Node public IPs are stored in plain text by design.
 - **Remote subscription over HTTPS.** Each running spot node can serve its own Mihomo YAML over HTTPS using a Let's Encrypt certificate issued for its public IP (ACME `http-01`, `shortlived` profile), so a phone can import and refresh the subscription from any network. Single-node share links and a one-time LAN subscription are also available.
-- **Three ways to drive it:** desktop UI (dark / light / system theme, Chinese / English), the `noship` CLI, and an [AI Skill](#ai-skill) (`.codebuddy/skills/noship/SKILL.md`) so an assistant can drive it from natural language.
+- **Three ways to drive it:** desktop UI (seven skins including follow-system, Chinese / English), the `noship` CLI, and an [AI Skill](#ai-skill) (`.codebuddy/skills/noship/SKILL.md`) so an assistant can drive it from natural language.
 
 ## Platform support
 
