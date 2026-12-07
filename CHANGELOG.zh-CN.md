@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### 新增
+
+- 朱拓银杏和叶脉留真皮肤在主内容背后加入带颗粒纹理的叶片拓印，并在右侧加入竖排题款（[#26](https://github.com/icecoolr1/noship/issues/26)）。
+
 ## [0.5.0] - 2026-12-07
 
 ### 新增
@@ -93,7 +99,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/icecoolr1/noship/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/icecoolr1/noship/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/icecoolr1/noship/compare/v0.3.0...v0.4.0
