@@ -2,7 +2,7 @@
 // 用法：TAG=v<版本> node scripts/release-notes.mjs
 // 作用：
 //   1. 校验 TAG 与 package.json 的 version 一致（防打错 tag）。
-//   2. 从两份 CHANGELOG 抽取对应版本小节，拼出 release 正文（含免责声明与要求）。
+//   2. 从两份 CHANGELOG 抽取对应版本小节，拼出 release 正文（含免责声明；不再附安装要求）。
 //   3. 计算 dist/release/No-Ship-<版本>-macos-arm64.zip 的 SHA-256 写入正文与 sha.txt。
 // 产物：release-body.md、sha.txt
 import fs from 'node:fs';
@@ -45,11 +45,6 @@ const body = [
   pick('CHANGELOG.md'),
   '',
   pick('CHANGELOG.zh-CN.md'),
-  '',
-  '**Requirements / 要求**',
-  '- No additional runtime required — the app bundles its own standalone core. / 无需安装任何额外运行时，客户端已内嵌独立核心二进制。',
-  '- Ad-hoc signed, not notarized. First launch: right-click -> Open, or `xattr -dr com.apple.quarantine /Applications/No-Ship.app`',
-  '  仅 ad-hoc 签名、未公证，首次启动请右键「打开」或执行上述 xattr 命令。',
   '',
   '**Disclaimer / 免责声明**: For communication and learning only. Do not use for commercial purposes or in violation of the laws of any country or region. 仅用作交流学习，请勿用于商业行为或违反各国法律。',
   '',
