@@ -63,8 +63,18 @@ const slash = (x, y) => Math.abs(x - 512 - (y - 512) - SLASH_C) / Math.SQRT2 - S
 
 const HULL_PTS = hullPath(HULL);
 
-/** 图形整体的有符号距离：帆与船身的并集，再挖掉斜缝 */
-function glyph(x, y) {
+// 图形在纸色方块里放大并居中：原先只占方块宽度的约 56%，Dock 尺寸下显得太小
+const GLYPH_SCALE = 1.34;
+const GLYPH_CENTER_Y = 468;
+
+/** 图形整体的有符号距离：帆与船身的并集，再挖掉斜缝（先按 GLYPH_SCALE 放大居中） */
+function glyph(ox, oy) {
+  const x = (ox - 512) / GLYPH_SCALE + 512;
+  const y = (oy - 512) / GLYPH_SCALE + GLYPH_CENTER_Y;
+  return glyphRaw(x, y) * GLYPH_SCALE;
+}
+
+function glyphRaw(x, y) {
   const sail = Math.max(polyDist(x, y, SAIL), -slash(x, y));
   return Math.min(sail, polyDist(x, y, HULL_PTS));
 }
