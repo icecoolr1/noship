@@ -521,6 +521,7 @@ function renderApp(): void {
       ${renderSidebar()}
       <main class="main">
         ${renderHeader()}
+        ${state.view === 'terminal' ? '' : '<div class="skin-artwork" aria-hidden="true"></div>'}
         <div class="content${state.view === 'terminal' ? ' term-page' : ''}">
           ${!state.daemonOnline && state.loadedOnce ? `<div class="banner danger">${icon('warn')} ${t('banner.offline')}</div>` : ''}
           ${renderView()}
