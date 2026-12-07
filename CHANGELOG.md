@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-07
+
+### Fixed
+
+- The sail mark in the app icon looked too small in the Dock because it covered only about 56% of the tile width. The glyph is now scaled up and re-centred so it covers about 75%, with the sail, hull and both gaps keeping their proportions ([#31](https://github.com/icecoolr1/noship/issues/31)).
+
 ## [0.8.0] - 2026-12-07
 
 ### Changed
@@ -115,7 +121,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/icecoolr1/noship/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
