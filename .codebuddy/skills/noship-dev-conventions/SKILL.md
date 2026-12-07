@@ -1,6 +1,6 @@
 ---
 name: noship-dev-conventions
-description: This skill should be used whenever working on the No-Ship repository's source code or git history — writing commit messages, committing or pushing changes, fixing bugs, adding features, bumping versions, creating tags or GitHub releases, or opening GitHub issues. It enforces Conventional Commits, issue-first rules for fix/feat, and the tag + release flow.
+description: This skill should be used whenever working on the No-Ship repository's source code or git history — writing commit messages, committing or pushing changes, fixing bugs, adding features, bumping versions, creating tags (GitHub releases are then automated by Actions), opening GitHub issues, or touching the CI workflows. It enforces Conventional Commits, issue-first rules for fix/feat, the tag-triggered release flow, and machine-specific build notes.
 ---
 
 # No-Ship 项目开发规范
@@ -31,7 +31,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 ### 提交前检查
 - 运行 `npm test`，必须全部通过。
 - 提交内容中不得出现：AK/SK、token（如 `ghp_…`）、私钥、节点公网 IP、本机绝对路径（如 `/Users/<用户名>/…`）、`.noship-chamber/` 或其中文件。用 `git diff --cached` 复核。
-- 作者信息使用本仓库的本地 git 配置（`icecoolr1 <qq987286912@163.com>`），不要使用公司或其他邮箱。
+- 作者信息使用本仓库的本地 git 配置（当前为 `emilwang <qq987286912@163.com>`，GitHub 账号是 `icecoolr1`），不要使用公司或其他邮箱。
 - 不要改写已推送的历史（不 force push），除非用户明确要求。
 - fix / feat 的提交必须在功能分支上、且默认在独立 worktree 中进行，见第 2 节；提交前用 `git branch --show-current` 确认当前不在 `main`。docs / chore 等其他类型可直接在 `main` 提交。
 
@@ -57,7 +57,7 @@ description: This skill should be used whenever working on the No-Ship repositor
    ```
    例：`git worktree add ../noship-fix2 -b fix/2-audit-lazy-search origin/main`。目录名统一为 `noship-<类型><编号>`，放在主目录的同级，不要放进仓库内部。
 2. 之后该任务的所有读写、`npm test`、提交、推送都在这个 worktree 目录里进行；提交前用 `git branch --show-current` 确认分支正确，且 `git worktree list` 里没有别的任务占用同一分支。
-3. 所有 worktree 共用同一份 `.git` 配置，因此作者信息和 SSH 密钥（`core.sshCommand`）无需重新设置。
+3. 所有 worktree 共用同一份 `.git` 配置，作者信息与推送凭证（HTTPS 钥匙串）无需重新设置。
 4. 每个 worktree 有独立的 `dist/` 与 `.noship-chamber/`：新 worktree 里没有任何凭证和节点，真实云操作仍需用户确认。需要手动验证界面时，不要用 `open dist/mac/No-Ship.app`（会占用你本机正在使用的 17788 端口），改用临时端口和临时数据目录：
    ```bash
    NOSHIP_ADDR=127.0.0.1:17790 NOSHIP_DATA_DIR=/tmp/ns-<任务名> node dist/main/index.js
@@ -77,7 +77,7 @@ description: This skill should be used whenever working on the No-Ship repositor
 - issue 标题与提交描述保持对应，便于生成 CHANGELOG。
 - 其他类型（`docs`、`chore`、`refactor`、`test` 等）不强制 issue；若带感叹号或 `BREAKING CHANGE`，同样先建 issue 说明影响。
 
-创建 issue 需要 GitHub token（本机没有 `gh`）。向用户索取一个对本仓库有 Issues 与 Contents 读写权限的 fine-grained token，只在单条命令的环境变量中使用，**不写入任何文件、不进入 git、不回显**，用完 `unset`，并提醒用户事后撤销该 token。
+创建 issue 需要 GitHub token（本机没有 `gh`）。向用户索取一个对本仓库有 Issues 与 Contents 读写权限的 token（classic 或 fine-grained 均可），只在单条命令的环境变量中使用，**不写入任何文件、不进入 git、不回显**，用完 `unset`，并提醒用户事后撤销该 token。
 
 ```bash
 curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.github+json" \
@@ -119,7 +119,7 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
    git tag -a v<版本> -m "v<版本>"
    git push origin v<版本>
    ```
-   本仓库已为 SSH 配置专用密钥（`core.sshCommand`），无需额外参数。
+   remote 为 HTTPS，推送凭证由 macOS 钥匙串的 credential helper 提供，无需额外参数。推送 tag 会触发发布工作流。
 7. 发布由 `.github/workflows/release.yml` 自动完成：tag 推送后 Actions 会跑构建与全量测试、校验 tag 与 `package.json` 版本一致、`npm run pack:mac` 打包、从两份 CHANGELOG 抽取对应小节生成正文（含 SHA-256 与免责声明）并以 pre-release 创建 GitHub release、上传 zip 资源。AI 不再手工构建或用 API 上传。
 8. 验证（等 Actions 跑完后）：workflow 结论为 success、release 页面可访问、资源状态为 `uploaded`、正文里 CHANGELOG 小节与 SHA-256 齐全、对应 issue 已关闭或已评论发布版本。失败时读取 job 日志定位原因，修好后重跑（重跑即可，或删掉 release 重新推 tag）。
 
@@ -131,3 +131,26 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 - 不得把 token、AK/SK、私钥写入文件、提交信息、issue、release 说明或日志。
 - 拉起或销毁云节点会真实扣费，任何测试之外的真实云操作都需用户确认。
 - README 与 CHANGELOG 中保留「仅用作交流学习，请勿用于商业行为或违反各国法律」的免责声明，不得删除。
+
+## 6. CI 与 Actions
+
+- `.github/workflows/ci.yml`：push 到 `main` 和所有 PR 触发，在 `macos-latest`、`ubuntu-latest`、`windows-latest` 三个系统各跑一次 `node scripts/build.mjs` + `node --test ./dist/tests/noship.test.js`。仓库零 npm 依赖，不需要 install 步骤。
+- 推送任何提交到 `main`（包括 docs / ci 这类直推提交）后，应等 CI 跑完确认全绿再继续；失败时读 job 日志定位，先修再推。
+- `.github/workflows/release.yml`：只在推送 `v*` tag 时触发（见第 4 节）；分支推送不应触发它。工作流里不要把 `${{ github.* }}` 写进 `run:` 命令，一律通过 `env:` 传入（防注入）；需要生成正文等逻辑时放进 `scripts/` 下的独立脚本，不要把代码内联进 YAML——YAML 双引号的转义规则和 shell/JS 不一样，曾因此产出解析失败的无效工作流。
+- Windows / Linux 目前只覆盖核心层（本地服务、金库、云驱动、CLI、网页端载荷），桌面客户端仍仅限 macOS；在这两个系统上验证界面用 CLI 和浏览器打开 `http://127.0.0.1:17788`。
+
+## 7. 本机开发环境注意事项
+
+- **PATH 上没有 `node` / `npm`**。构建与测试借用 Raycast 自带的 Node：
+  ```bash
+  export PATH="/Users/emilwang/Library/Application Support/com.raycast.macos/node/runtime/node-v22.23.4-darwin-arm64/bin:$PATH"
+  node scripts/build.mjs && node --test ./dist/tests/noship.test.js
+  ```
+  文档里的 `npm test` 等价于上面第二条命令。
+- **默认 SDK 链接会失败**：`MacOSX27.0.sdk` 报 `unknown architecture arm64e.x1-macos`（空程序也复现）。构建原生客户端时显式指定可用 SDK：
+  ```bash
+  SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk node scripts/build.mjs
+  ```
+- **`node scripts/build.mjs --release` 会清掉 `dist/release/` 之外的产物，随后跑普通构建又会删掉 `dist/release/`**：发布包生成后如需保留，先 `cp` 到 `/tmp` 再做别的；release 工作流不受影响（它一次跑完）。构建出的 zip 不可复现，同一代码两次打包 SHA-256 不同。
+- **沙箱会拦截 `osascript` 退出应用**（权限违例 -10004）：结束本机客户端进程用 `pgrep -f ... | xargs kill`（SIGTERM）代替 `osascript quit`。
+- 本机开发构建跑在 `dist/mac/No-Ship.app`、端口 17788；验证改动时先停旧进程再 `open`，否则 `open` 只会把旧实例带到前台。
