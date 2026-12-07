@@ -120,7 +120,7 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
    git push origin v<版本>
    ```
    remote 为 HTTPS，推送凭证由 macOS 钥匙串的 credential helper 提供，无需额外参数。推送 tag 会触发发布工作流。
-7. 发布由 `.github/workflows/release.yml` 自动完成：tag 推送后 Actions 会跑构建与全量测试、校验 tag 与 `package.json` 版本一致、`npm run pack:mac` 打包、从两份 CHANGELOG 抽取对应小节生成正文（含 SHA-256 与免责声明）并以 pre-release 创建 GitHub release、上传 zip 资源。AI 不再手工构建或用 API 上传。
+7. 发布由 `.github/workflows/release.yml` 自动完成：tag 推送后 Actions 会跑构建与全量测试、校验 tag 与 `package.json` 版本一致、`npm install -g bun` 后用 `npm run pack:mac` 打包（内嵌 bun 编译的独立核心二进制，最终用户不需要 Node.js）、从两份 CHANGELOG 抽取对应小节生成正文（含 SHA-256 与免责声明）并以 pre-release 创建 GitHub release、上传 zip 资源。AI 不再手工构建或用 API 上传。
 8. 验证（等 Actions 跑完后）：workflow 结论为 success、release 页面可访问、资源状态为 `uploaded`、正文里 CHANGELOG 小节与 SHA-256 齐全、对应 issue 已关闭或已评论发布版本。失败时读取 job 日志定位原因，修好后重跑（重跑即可，或删掉 release 重新推 tag）。
 
 桌面客户端仍只发布 macOS 包；Windows / Linux 的核心层由 `.github/workflows/ci.yml` 在三个系统上构建并跑测试，但不发布客户端。
@@ -141,12 +141,13 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 
 ## 7. 本机开发环境注意事项
 
-- **先确认 `command -v node`**：构建与测试需要 Node ≥ 22（无任何 npm 依赖，不需要 install 步骤）。若当前机器 PATH 上没有 Node，安装官方发行版，或临时借用本机已有的任何 Node ≥ 22 运行时——例如这台机器上 Raycast 自带 Node 22.23.4，用法：
+- **本机构建用 bun**（已装在 `~/.bun/bin/bun`，安装见 https://bun.sh ）：
   ```bash
-  export PATH="/Users/emilwang/Library/Application Support/com.raycast.macos/node/runtime/node-v22.23.4-darwin-arm64/bin:$PATH"
-  node scripts/build.mjs && node --test ./dist/tests/noship.test.js
+  export PATH="$HOME/.bun/bin:$PATH"
+  bun scripts/build.mjs                 # TS -> JS + 独立二进制 + macOS .app
+  bun test ./dist/tests/noship.test.js  # 测试（node:test 语法，bun 直接兼容）
   ```
-  该路径只在这台机器有效，换机器先 `command -v node`，不要照抄。文档里的 `npm test` 等价于上面第二条命令（这台机器没有 npm）。
+  `scripts/build.mjs` 同时兼容 node（≥22.13）与 bun：node 用 `stripTypeScriptTypes`，bun 用 `Bun.Transpiler`。这台机器没有 npm，文档里的 `npm test` 等价于上面两条命令。CI 上仍用 node 跑测试、用 bun 编译独立二进制。
 - **默认 SDK 链接会失败**：`MacOSX27.0.sdk` 报 `unknown architecture arm64e.x1-macos`（空程序也复现）。构建原生客户端时显式指定可用 SDK：
   ```bash
   SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk node scripts/build.mjs
