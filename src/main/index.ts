@@ -1,8 +1,8 @@
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ChamberEngine } from './crypto/chamber.js';
+import { isStandaloneExecutable, resolveAppPaths } from './paths.js';
 import { NavigatorDesktopController } from './server.js';
 import { ChamberVault } from './vault/vault.js';
 
@@ -13,13 +13,14 @@ async function bootstrapDesktopApp(): Promise<void> {
   const [host, portStr] = listenAddr.split(':');
   const port = Number(portStr) || 17788;
 
-  const insideAppBundle = __dirname.includes('.app/Contents/Resources/');
-  const dataDir =
-    process.env.NOSHIP_DATA_DIR ||
-    (insideAppBundle
-      ? path.join(os.homedir(), 'Library', 'Application Support', 'No-Ship')
-      : path.resolve(__dirname, '../../.noship-chamber'));
-  const rendererDir = path.resolve(__dirname, '../renderer');
+  // 独立二进制 (bun build --compile) 里 import.meta.url 指向 bunfs 虚拟路径，改按真实可执行文件位置推导
+  const paths = resolveAppPaths({
+    execPath: process.execPath,
+    moduleDir: __dirname,
+    standalone: isStandaloneExecutable(),
+  });
+  const dataDir = paths.dataDir;
+  const rendererDir = paths.rendererDir;
 
   const engine = new ChamberEngine(dataDir);
   const vault = new ChamberVault(dataDir, engine);

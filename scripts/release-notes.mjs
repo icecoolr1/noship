@@ -47,7 +47,7 @@ const body = [
   pick('CHANGELOG.zh-CN.md'),
   '',
   '**Requirements / 要求**',
-  '- Node.js 22.13+ installed separately / 需自行安装 Node.js 22.13+',
+  '- No additional runtime required — the app bundles its own standalone core. / 无需安装任何额外运行时，客户端已内嵌独立核心二进制。',
   '- Ad-hoc signed, not notarized. First launch: right-click -> Open, or `xattr -dr com.apple.quarantine /Applications/No-Ship.app`',
   '  仅 ad-hoc 签名、未公证，首次启动请右键「打开」或执行上述 xattr 命令。',
   '',

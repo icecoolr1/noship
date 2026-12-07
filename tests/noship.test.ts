@@ -32,6 +32,7 @@ import { TerminalEmulator, keyToSequence } from '../renderer/terminal.js';
 import { buildTerminalSshArgs, type TerminalProcess, type TerminalSpawner } from '../main/terminal/sessions.js';
 import { parseSshMetrics } from '../main/metrics/collector.js';
 import { LANG_PREFS, getLang, localeOf, parsePref, resolveLang, setLang, t as tr, tables } from '../renderer/i18n.js';
+import { isStandaloneExecutable, resolveAppPaths } from '../main/paths.js';
 import { THEMES, THEME_LABEL_KEYS, THEME_TONES, parseTheme, resolveSkin } from '../renderer/themes.js';
 
 const STATIC_IP = '203.0.113.50';
@@ -1484,4 +1485,58 @@ test('皮肤：旧偏好值继续有效，未知值回退为跟随系统，跟�
   assert.equal(resolveSkin('system', true), 'light');
   assert.equal(resolveSkin('system', false), 'dark');
   assert.equal(resolveSkin('hall', false), 'hall');
+});
+
+test('独立二进制：路径解析按真实可执行文件位置推导，开发态按源码布局', () => {
+  // 1. 开发 / 普通 Node 运行：按 moduleDir 所在的 dist 布局推导
+  const dev = resolveAppPaths({ execPath: '/usr/local/bin/node', moduleDir: '/repo/dist/main', standalone: false, homedir: '/home/u' });
+  assert.equal(dev.rendererDir, '/repo/dist/renderer');
+  assert.equal(dev.dataDir, '/repo/.noship-chamber');
+
+  // 2. 独立二进制 + 便携布局：可执行文件旁边有 renderer/ 时优先用它
+  const portableDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-paths-'));
+  fs.mkdirSync(path.join(portableDir, 'renderer'));
+  const portable = resolveAppPaths({ execPath: path.join(portableDir, 'noship'), moduleDir: '/$bunfs/root/dist/cli', standalone: true, homedir: '/home/u' });
+  assert.equal(portable.rendererDir, path.join(portableDir, 'renderer'));
+  assert.equal(portable.dataDir, path.join(portableDir, '.noship-chamber'));
+  fs.rmSync(portableDir, { recursive: true, force: true });
+
+  // 3. 独立二进制 + 仓库 dist 布局：可执行文件在 bin/ 子目录，网页在上一级的 renderer/
+  const distRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-dist-'));
+  const binDir = path.join(distRoot, 'bin');
+  fs.mkdirSync(binDir);
+  fs.mkdirSync(path.join(distRoot, 'renderer'));
+  const distLayout = resolveAppPaths({ execPath: path.join(binDir, 'noship'), moduleDir: '/$bunfs/root/dist/cli', standalone: true, homedir: '/home/u' });
+  assert.equal(distLayout.rendererDir, path.join(distRoot, 'renderer'));
+  fs.rmSync(distRoot, { recursive: true, force: true });
+
+  // 4. macOS .app 包内：网页取 Resources 里的载荷，数据目录放 Application Support
+  const appBundle = resolveAppPaths({
+    execPath: '/Applications/No-Ship.app/Contents/MacOS/NoShipCore',
+    moduleDir: '/$bunfs/root/dist/main',
+    standalone: true,
+    homedir: '/Users/x',
+  });
+  assert.equal(appBundle.rendererDir, '/Applications/No-Ship.app/Contents/Resources/app/renderer');
+  assert.equal(appBundle.dataDir, '/Users/x/Library/Application Support/No-Ship');
+  assert.ok(appBundle.insideAppBundle);
+
+  // 5. 环境变量永远最优先
+  const envCase = resolveAppPaths({
+    execPath: '/usr/local/bin/node',
+    moduleDir: '/repo/dist/main',
+    standalone: false,
+    homedir: '/home/u',
+    env: { NOSHIP_DATA_DIR: '/d', NOSHIP_RENDERER_DIR: '/r' },
+  });
+  assert.equal(envCase.rendererDir, '/r');
+  assert.equal(envCase.dataDir, '/d');
+});
+
+test('独立二进制：识别 bun build --compile 形态（bunfs 特征 + bun 运行时）', () => {
+  const bunArgv = ['bun', '/$bunfs/root/dist/cli/index.js', 'status'];
+  assert.ok(isStandaloneExecutable(bunArgv, { bun: '1.4.5' }));
+  assert.ok(!isStandaloneExecutable(bunArgv, {}), '非 bun 运行时不判为独立二进制');
+  assert.ok(!isStandaloneExecutable(['node', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }), '普通脚本路径不判为独立二进制');
+  assert.ok(!isStandaloneExecutable(['bun', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }), 'bun run 普通脚本不判为独立二进制');
 });

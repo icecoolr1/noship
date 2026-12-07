@@ -1,7 +1,7 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { buildIcns } from './icon.mjs';
 
@@ -11,9 +11,20 @@ const srcDir = path.join(rootDir, 'src');
 const testsDir = path.join(rootDir, 'tests');
 const distDir = path.join(rootDir, 'dist');
 const checkOnly = process.argv.includes('--check-only');
-// --release：产出可分发的 .app（内置 JS 载荷、运行时查找 node、数据目录放入 Application Support，不含任何本机绝对路径）
+// --release：产出可分发的 .app（内嵌 bun 编译的独立核心二进制，最终用户无需安装 Node.js，数据目录放入 Application Support，不含任何本机绝对路径）
 const releaseBuild = process.argv.includes('--release');
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version;
+
+// 类型擦除：Node 用 node:module 的 stripTypeScriptTypes（Bun 没有），Bun 用 Bun.Transpiler；
+// 这样本机构建既能用 node 也能用 bun 跑，摆脱对特定来源 Node 的依赖。
+let stripTs;
+if (typeof Bun !== 'undefined') {
+  const transpiler = new Bun.Transpiler({ loader: 'ts' });
+  stripTs = (src) => transpiler.transformSync(src);
+} else {
+  const mod = await import('node:module');
+  stripTs = (src, relToRoot) => mod.stripTypeScriptTypes(src, { mode: 'strip', sourceUrl: relToRoot });
+}
 
 function collectTSFiles(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -42,10 +53,7 @@ if (!checkOnly) {
 for (const file of allTsFiles) {
   const relToRoot = path.relative(rootDir, file);
   const tsSource = fs.readFileSync(file, 'utf8');
-  const jsOutput = stripTypeScriptTypes(tsSource, {
-    mode: 'strip',
-    sourceUrl: relToRoot,
-  });
+  const jsOutput = stripTs(tsSource, relToRoot);
 
   if (!checkOnly) {
     const subPath = file.startsWith(srcDir)
@@ -71,8 +79,9 @@ if (!checkOnly) {
   }
 
   // 在 macOS 平台自动生成含顶部菜单栏托盘 (NSStatusItem) 与 WKWebView 窗口的 No-Ship.app 原生客户端包
+  const hasBinary = !checkOnly && buildStandaloneBinary();
   if (process.platform === 'darwin') {
-    buildMacNativeAppBundle();
+    buildMacNativeAppBundle(hasBinary);
   }
 
   console.log(`[No-Ship Build] Compiled ${allTsFiles.length} TypeScript modules into dist/`);
@@ -80,7 +89,47 @@ if (!checkOnly) {
   console.log(`[No-Ship Check] TypeScript syntax check passed for ${allTsFiles.length} modules.`);
 }
 
-function buildMacNativeAppBundle() {
+function findBun() {
+  const candidates = [
+    process.env.BUN_INSTALL ? path.join(process.env.BUN_INSTALL, 'bin', 'bun') : null,
+    path.join(os.homedir(), '.bun', 'bin', 'bun'),
+    path.join(os.homedir(), '.bun', 'bin', 'bun.exe'),
+  ];
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  const probe = process.platform === 'win32' ? 'where' : 'which';
+  try {
+    const out = execFileSync(probe, ['bun'], { encoding: 'utf8' }).split('\n')[0].trim();
+    if (out && fs.existsSync(out)) return out;
+  } catch {
+    /* bun not on PATH */
+  }
+  return null;
+}
+
+/** bun build --compile：把 CLI 入口（含 --serve 后台核心模式）编译成单个独立二进制，最终用户不需要 Node.js */
+function buildStandaloneBinary() {
+  const bun = findBun();
+  if (!bun) {
+    if (releaseBuild) {
+      throw new Error('发布构建需要 bun 用来生成独立核心二进制；安装方式见 https://bun.sh （CI 会自动 npm install -g bun）');
+    }
+    console.warn('[No-Ship Build] 未找到 bun，跳过独立二进制（开发模式仍可用 node 直跑 dist/main/index.js）');
+    return false;
+  }
+  const binName = process.platform === 'win32' ? 'noship.exe' : 'noship';
+  const outDir = path.join(distDir, 'bin');
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  execFileSync(bun, ['build', '--compile', path.join(distDir, 'cli', 'index.js'), '--outfile', path.join(outDir, binName)], {
+    stdio: 'inherit',
+  });
+  console.log(`[No-Ship Build] Standalone binary: dist/bin/${binName} (bun build --compile)`);
+  return true;
+}
+
+function buildMacNativeAppBundle(hasBinary) {
   const appBundleDir = path.join(distDir, 'mac', 'No-Ship.app', 'Contents');
   const macOSDir = path.join(appBundleDir, 'MacOS');
   const resourcesDir = path.join(appBundleDir, 'Resources');
@@ -125,6 +174,9 @@ function buildMacNativeAppBundle() {
   let launchBlock;
   let resolveNodeMethod = '';
   if (releaseBuild) {
+    if (!hasBinary) {
+      throw new Error('发布构建需要 dist/bin/noship 独立核心二进制（先安装 bun）');
+    }
     const appPayload = path.join(resourcesDir, 'app');
     fs.rmSync(appPayload, { recursive: true, force: true });
     for (const part of ['main', 'renderer', 'shared', 'cli']) {
@@ -132,54 +184,20 @@ function buildMacNativeAppBundle() {
     }
     fs.writeFileSync(path.join(appPayload, 'package.json'), JSON.stringify({ type: 'module' }) + '\n', 'utf8');
 
-    resolveNodeMethod = `
-// 解析 Node.js：NOSHIP_NODE 环境变量 → 常见安装路径 → 登录 shell 的 PATH（覆盖 nvm / fnm / volta 等）
-- (NSString *)resolveNodePath {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSMutableArray *candidates = [NSMutableArray array];
-    NSString *fromEnv = [[NSProcessInfo processInfo].environment objectForKey:@"NOSHIP_NODE"];
-    if (fromEnv.length > 0) [candidates addObject:fromEnv];
-    [candidates addObjectsFromArray:@[@"/opt/homebrew/bin/node", @"/usr/local/bin/node", @"/usr/bin/node"]];
-    for (NSString *p in candidates) {
-        if ([fm isExecutableFileAtPath:p]) return p;
-    }
-    NSTask *probe = [[NSTask alloc] init];
-    probe.launchPath = @"/bin/zsh";
-    probe.arguments = @[@"-ilc", @"command -v node"];
-    NSPipe *pipe = [NSPipe pipe];
-    probe.standardOutput = pipe;
-    probe.standardError = [NSFileHandle fileHandleWithNullDevice];
-    probe.standardInput = [NSFileHandle fileHandleWithNullDevice];
-    @try {
-        [probe launch];
-        NSData *data = [[pipe fileHandleForReading] readDataToEndOfFile];
-        [probe waitUntilExit];
-        NSString *out = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        for (NSString *line in [out componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
-            NSString *t = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-            if ([t hasPrefix:@"/"] && [fm isExecutableFileAtPath:t]) return t;
-        }
-    } @catch (NSException *e) {}
-    return nil;
-}
-`;
+    // 内嵌独立核心二进制：原生壳直接启动它（noship --serve），最终用户无需安装 Node.js
+    const corePath = path.join(macOSDir, 'NoShipCore');
+    fs.copyFileSync(path.join(distDir, 'bin', 'noship'), corePath);
+    fs.chmodSync(corePath, 0o755);
+
     launchBlock = `
-    NSString *nodePath = [self resolveNodePath];
-    if (nodePath == nil) {
-        NSAlert *alert = [[NSAlert alloc] init];
-        alert.messageText = L(@"未找到 Node.js", @"Node.js not found");
-        alert.informativeText = L(@"No-Ship 需要 Node.js 22.13 或更高版本（已在 24 上测试）。请先安装 Node.js（例如 brew install node），或设置环境变量 NOSHIP_NODE 指向 node 可执行文件。", @"No-Ship needs Node.js 22.13 or later (tested on 24). Install Node.js first (for example brew install node), or point the NOSHIP_NODE environment variable at the node executable.");
-        [alert runModal];
-        [NSApp terminate:nil];
-        return;
-    }
-    NSString *entryPath = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"app/main/index.js"];
+    NSString *corePath = [[[NSBundle mainBundle] executablePath] stringByDeletingLastPathComponent];
+    corePath = [corePath stringByAppendingPathComponent:@"NoShipCore"];
     NSString *dataDir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"No-Ship"];
     NSMutableDictionary *env = [[NSProcessInfo processInfo].environment mutableCopy];
     if (env[@"NOSHIP_DATA_DIR"] == nil) env[@"NOSHIP_DATA_DIR"] = dataDir;
     self.backendTask = [[NSTask alloc] init];
-    self.backendTask.launchPath = nodePath;
-    self.backendTask.arguments = @[entryPath];
+    self.backendTask.launchPath = corePath;
+    self.backendTask.arguments = @[@"--serve"];
     self.backendTask.environment = env;
     @try {
         [self.backendTask launch];

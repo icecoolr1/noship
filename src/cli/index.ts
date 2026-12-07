@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { isStandaloneExecutable } from '../main/paths.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
@@ -25,8 +26,11 @@ async function ensureDaemonRunning(): Promise<void> {
   if (await isDaemonAlive()) {
     return;
   }
+  // 独立二进制 (bun build --compile) 里 process.execPath 就是 noship 二进制本身，
+  // 后台核心用 `noship --serve` 自唤，不再需要外部 Node
+  const standalone = isStandaloneExecutable();
   const mainScript = path.resolve(__dirname, '../main/index.js');
-  const child = spawn(process.execPath, [mainScript], {
+  const child = spawn(process.execPath, standalone ? ['--serve'] : [mainScript], {
     detached: true,
     stdio: 'ignore',
     env: { ...process.env, NOSHIP_ADDR: DEFAULT_ADDR },
@@ -108,6 +112,11 @@ function balanceText(c: { account_balance: number | null; balance_error?: string
 }
 
 async function main(): Promise<void> {
+  // `noship --serve`：作为独立二进制时这是后台核心模式（CLI 自启动守护进程走这条路），加载后由 main/index 自行启动
+  if (process.argv[2] === '--serve') {
+    await import('../main/index.js');
+    return;
+  }
   const rawArgs = process.argv.slice(2);
   const { positional, flags } = parseFlags(rawArgs);
   const cmd = positional[0] || 'help';
