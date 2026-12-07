@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-07
+
+### 修复
+
+- 应用图标里的帆船在 Dock 中显得太小，原因是图形只占方块宽度的约 56%。现在整体放大并居中，占比约 75%，帆、船身和两道缝的比例不变（[#31](https://github.com/icecoolr1/noship/issues/31)）。
+
 ## [0.8.0] - 2026-12-07
 
 ### 变更
@@ -115,7 +121,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/icecoolr1/noship/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
