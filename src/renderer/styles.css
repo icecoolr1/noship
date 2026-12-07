@@ -202,6 +202,66 @@ body::before {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
+/* 拓印背景：朱拓银杏 / 叶脉留真在主区域背后铺一层点画叶片插画，右侧竖排题款。
+ * 插画是内联 SVG（feTurbulence 阈值化生成点画纹理，叶脉用 mask 挖出），不需要额外资源文件。
+ * 层级：.main 建立独立层叠上下文，插画 z-index:-1 在所有内容之下；题款只读、不拦截鼠标。 */
+:root[data-theme='ginkgo'],
+:root[data-theme='leaf'] {
+  --skin-art-y: -30px;
+  --skin-art-x: 42px;
+}
+
+:root[data-theme='ginkgo'] {
+  --skin-art-opacity: 0.52;
+  --skin-art-size: 192px;
+  --skin-caption: '朱拓银杏 · VERMILION RUBBING';
+  --skin-caption-color: var(--sk-spot);
+  --skin-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><defs><filter id='s' color-interpolation-filters='sRGB' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='1' seed='4' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  14 0 0 0 -6.3' result='a'/><feComposite in='SourceGraphic' in2='a' operator='in'/></filter><mask id='m'><path fill='white' d='M200 330C150 300 80 240 46 168C80 120 130 84 190 70L200 112L210 70C270 84 320 120 354 168C320 240 250 300 200 330Z'/><g fill='none' stroke='black' stroke-linecap='round' stroke-width='2.2'><path d='M200 324L60 150'/><path d='M200 324L96 108'/><path d='M200 324L136 84'/><path d='M200 324L172 72'/><path d='M200 324L200 66'/><path d='M200 324L228 72'/><path d='M200 324L264 84'/><path d='M200 324L304 108'/><path d='M200 324L340 150'/><path d='M200 324L120 200'/><path d='M200 324L280 200'/></g></mask></defs><g filter='url(%23s)'><g mask='url(%23m)'><path fill='%23d96a52' d='M200 330C150 300 80 240 46 168C80 120 130 84 190 70L200 112L210 70C270 84 320 120 354 168C320 240 250 300 200 330Z'/></g><path fill='none' stroke='%23d96a52' stroke-linecap='round' stroke-width='6' d='M200 326L202 396'/></g></svg>");
+}
+
+:root[data-theme='leaf'] {
+  --skin-art-opacity: 0.62;
+  --skin-art-size: 204px;
+  --skin-caption: '叶脉留真 · VEINS OF LIFE';
+  --skin-caption-color: var(--sk-spot);
+  --skin-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><defs><filter id='s' color-interpolation-filters='sRGB' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='1' seed='11' result='n'/><feColorMatrix in='n' type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  14 0 0 0 -6.2' result='a'/><feComposite in='SourceGraphic' in2='a' operator='in'/></filter><mask id='m'><path fill='white' d='M200 396C120 340 78 250 100 160C116 92 166 46 200 20C234 46 284 92 300 160C322 250 280 340 200 396Z'/><g fill='none' stroke='black' stroke-linecap='round'><path stroke-width='5' d='M200 390L200 26'/><g stroke-width='2.8'><path d='M200 330Q152 312 110 262'/><path d='M200 272Q146 250 100 198'/><path d='M200 216Q152 196 114 148'/><path d='M200 164Q164 148 138 106'/><path d='M200 330Q248 312 290 262'/><path d='M200 272Q254 250 300 198'/><path d='M200 216Q248 196 286 148'/><path d='M200 164Q236 148 262 106'/><path d='M200 118Q186 106 178 84'/><path d='M200 118Q214 106 222 84'/></g></g></mask></defs><g transform='rotate(18 200 200)'><g filter='url(%23s)'><g mask='url(%23m)'><path fill='%2374926b' d='M200 396C120 340 78 250 100 160C116 92 166 46 200 20C234 46 284 92 300 160C322 250 280 340 200 396Z'/></g></g></g></svg>");
+}
+
+:root[data-theme='ginkgo'] .main,
+:root[data-theme='leaf'] .main {
+  isolation: isolate;
+}
+
+:root[data-theme='ginkgo'] .main::before,
+:root[data-theme='leaf'] .main::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--skin-art-opacity);
+  background-image: var(--skin-art);
+  background-repeat: no-repeat;
+  background-position: right var(--skin-art-x) top var(--skin-art-y);
+  background-size: auto var(--skin-art-size);
+}
+
+:root[data-theme='ginkgo'] .main::after,
+:root[data-theme='leaf'] .main::after {
+  content: var(--skin-caption);
+  position: absolute;
+  z-index: 2;
+  top: 54px;
+  right: 14px;
+  pointer-events: none;
+  writing-mode: vertical-rl;
+  font-family: var(--font-display);
+  font-size: 9px;
+  letter-spacing: 0.32em;
+  color: color-mix(in srgb, var(--skin-caption-color) 82%, var(--sk-ink));
+  opacity: 0.9;
+}
+
 * {
   box-sizing: border-box;
 }
