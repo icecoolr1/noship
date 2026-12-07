@@ -33,6 +33,7 @@ async function ensureDaemonRunning(): Promise<void> {
   const child = spawn(process.execPath, standalone ? ['--serve'] : [mainScript], {
     detached: true,
     stdio: 'ignore',
+    windowsHide: true,
     env: { ...process.env, NOSHIP_ADDR: DEFAULT_ADDR },
   });
   child.unref();

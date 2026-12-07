@@ -1533,10 +1533,14 @@ test('独立二进制：路径解析按真实可执行文件位置推导，开�
   assert.equal(envCase.dataDir, '/d');
 });
 
-test('独立二进制：识别 bun build --compile 形态（bunfs 特征 + bun 运行时）', () => {
-  const bunArgv = ['bun', '/$bunfs/root/dist/cli/index.js', 'status'];
-  assert.ok(isStandaloneExecutable(bunArgv, { bun: '1.4.5' }));
-  assert.ok(!isStandaloneExecutable(bunArgv, {}), '非 bun 运行时不判为独立二进制');
-  assert.ok(!isStandaloneExecutable(['node', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }), '普通脚本路径不判为独立二进制');
-  assert.ok(!isStandaloneExecutable(['bun', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }), 'bun run 普通脚本不判为独立二进制');
+test('独立二进制：识别 bun build --compile 形态（Bun.isStandaloneExecutable 优先，虚拟路径特征兜底）', () => {
+  const noFlag = null;
+  // macOS / Linux 的虚拟根是 /$bunfs/root，Windows 是 B:\~BUN\root
+  assert.ok(isStandaloneExecutable(['bun', '/$bunfs/root/dist/cli/index.js', 'status'], { bun: '1.4.5' }, noFlag));
+  assert.ok(isStandaloneExecutable(['bun', 'B:\\~BUN\\root\\dist\\cli\\index.js', 'status'], { bun: '1.4.5' }, noFlag));
+  assert.ok(isStandaloneExecutable(['bun', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }, { isStandaloneExecutable: true }), '标记优先于路径');
+  assert.ok(!isStandaloneExecutable(['bun', '/$bunfs/root/dist/cli/index.js', 'status'], { bun: '1.4.5' }, { isStandaloneExecutable: false }), 'bun run 普通脚本不判为独立二进制');
+  assert.ok(!isStandaloneExecutable(['bun', '/$bunfs/root/dist/cli/index.js', 'status'], {}), '非 bun 运行时不判为独立二进制');
+  assert.ok(!isStandaloneExecutable(['node', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }, noFlag), '普通脚本路径不判为独立二进制');
+  assert.ok(!isStandaloneExecutable(['bun', '/$bunfs/root/dist/cli/index.js', 'status'], {}, null), '非 bun 运行时即使路径像虚拟根也不判为独立二进制');
 });

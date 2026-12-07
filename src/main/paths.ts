@@ -13,14 +13,21 @@ export interface AppPaths {
 
 /**
  * 是否运行在 bun build --compile 产出的独立二进制里。
- * 此时 process.execPath 是二进制真实路径，而 import.meta.url / argv[1] 指向 bunfs 虚拟文件系统
- * （注意：bunfs 下的 fs.existsSync 也返回 true，不能用"目录不存在"来判断）。
+ * 此时 process.execPath 是二进制真实路径，而 import.meta.url / argv[1] 指向 bun 的虚拟文件系统：
+ * macOS / Linux 是 /$bunfs/root/...，Windows 是 B:\~BUN\root\...
+ * （注意：虚拟路径下的 fs.existsSync 也返回 true，不能用"目录不存在"来判断。）
+ * 首选 Bun.isStandaloneExecutable；老版本 bun 没有这个标记时按虚拟路径特征兜底。
  */
 export function isStandaloneExecutable(
   argv: readonly string[] = process.argv,
-  versions: { bun?: string } = process.versions
+  versions: { bun?: string } = process.versions,
+  bunGlobal: { isStandaloneExecutable?: boolean } | null = (globalThis as { Bun?: { isStandaloneExecutable?: boolean } }).Bun
 ): boolean {
-  return Boolean(versions.bun) && String(argv[1] ?? '').includes('$bunfs');
+  if (!versions.bun) return false;
+  // 传 null 表示"没有 Bun 全局对象可读"，用于验证虚拟路径兜底逻辑
+  if (bunGlobal && typeof bunGlobal.isStandaloneExecutable === 'boolean') return bunGlobal.isStandaloneExecutable;
+  const entry = String(argv[1] ?? '');
+  return entry.includes('$bunfs') || /[\\/]~BUN[\\/]/i.test(entry);
 }
 
 /**
