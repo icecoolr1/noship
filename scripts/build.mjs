@@ -167,8 +167,8 @@ function buildMacNativeAppBundle() {
     NSString *nodePath = [self resolveNodePath];
     if (nodePath == nil) {
         NSAlert *alert = [[NSAlert alloc] init];
-        alert.messageText = @"未找到 Node.js";
-        alert.informativeText = @"No-Ship 需要 Node.js 22.13 或更高版本（已在 24 上测试）。请先安装 Node.js（例如 brew install node），或设置环境变量 NOSHIP_NODE 指向 node 可执行文件。";
+        alert.messageText = L(@"未找到 Node.js", @"Node.js not found");
+        alert.informativeText = L(@"No-Ship 需要 Node.js 22.13 或更高版本（已在 24 上测试）。请先安装 Node.js（例如 brew install node），或设置环境变量 NOSHIP_NODE 指向 node 可执行文件。", @"No-Ship needs Node.js 22.13 or later (tested on 24). Install Node.js first (for example brew install node), or point the NOSHIP_NODE environment variable at the node executable.");
         [alert runModal];
         [NSApp terminate:nil];
         return;
@@ -202,6 +202,10 @@ function buildMacNativeAppBundle() {
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+// 界面语言：默认跟随系统 (zh* -> 中文，其余 -> 英文)；网页端切换语言后经 WKScriptMessageHandler 同步过来
+static NSString *gLang = nil;
+static NSString *L(NSString *zh, NSString *en) { return [gLang isEqualToString:@"en"] ? en : zh; }
+
 // 透明标题栏下 WKWebView 会吞掉鼠标事件，顶部覆盖一条透明拖拽条以支持拖动/双击缩放窗口
 @interface NoShipDragStrip : NSView
 @end
@@ -213,7 +217,7 @@ function buildMacNativeAppBundle() {
 }
 @end
 
-@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler>
 @property (strong, nonatomic) NSWindow *window;
 @property (strong, nonatomic) WKWebView *webView;
 @property (strong, nonatomic) NSStatusItem *statusItem;
@@ -224,6 +228,9 @@ function buildMacNativeAppBundle() {
 @implementation AppDelegate
 ${resolveNodeMethod}
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    NSString *sysLang = [NSLocale preferredLanguages].firstObject;
+    gLang = [sysLang hasPrefix:@"zh"] ? @"zh-CN" : @"en";
+
     // 1. 自动启动内置的纯 TypeScript 本地核心主进程
 ${launchBlock}
     // 2. 顶部应用主菜单：⌘Q 退出、⌘W 关闭到托盘、⌘C/⌘V/⌘A 等编辑快捷键 (WKWebView 依赖主菜单分发)
@@ -232,14 +239,7 @@ ${launchBlock}
     // 3. 创建 macOS 顶部菜单栏任务栏托盘图标 (NSStatusItem)
     self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
     self.statusItem.button.title = @"🛸 No-Ship";
-    NSMenu *trayMenu = [[NSMenu alloc] initWithTitle:@"No-Ship"];
-    [self addItem:@"显示 / 隐藏主窗口" action:@selector(toggleMainWindow) key:@"" to:trayMenu];
-    [trayMenu addItem:[NSMenuItem separatorItem]];
-    [self addItem:@"刷新节点任务列表" action:@selector(reloadWebView) key:@"" to:trayMenu];
-    [self addItem:@"全局紧急自沉 (销毁全部节点与密钥)" action:@selector(triggerPanicScuttle) key:@"" to:trayMenu];
-    [trayMenu addItem:[NSMenuItem separatorItem]];
-    [self addItem:@"退出 No-Ship" action:@selector(quitApp) key:@"q" to:trayMenu];
-    self.statusItem.menu = trayMenu;
+    self.statusItem.menu = [self buildTrayMenu];
 
     // 4. 创建原生桌面窗口与 WKWebView
     NSRect frame = NSMakeRect(0, 0, 1240, 820);
@@ -253,6 +253,8 @@ ${launchBlock}
     [self.window center];
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+    config.userContentController = [[WKUserContentController alloc] init];
+    [config.userContentController addScriptMessageHandler:self name:@"noship"];
     NSView *container = [[NSView alloc] initWithFrame:frame];
     self.webView = [[WKWebView alloc] initWithFrame:container.bounds configuration:config];
     self.webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -274,52 +276,76 @@ ${launchBlock}
     return item;
 }
 
+- (NSMenu *)buildTrayMenu {
+    NSMenu *trayMenu = [[NSMenu alloc] initWithTitle:@"No-Ship"];
+    [self addItem:L(@"显示 / 隐藏主窗口", @"Show / Hide Main Window") action:@selector(toggleMainWindow) key:@"" to:trayMenu];
+    [trayMenu addItem:[NSMenuItem separatorItem]];
+    [self addItem:L(@"刷新节点任务列表", @"Reload Node List") action:@selector(reloadWebView) key:@"" to:trayMenu];
+    [self addItem:L(@"全局紧急自沉 (销毁全部节点与密钥)", @"Emergency Scuttle All (destroy all nodes and keys)") action:@selector(triggerPanicScuttle) key:@"" to:trayMenu];
+    [trayMenu addItem:[NSMenuItem separatorItem]];
+    [self addItem:L(@"退出 No-Ship", @"Quit No-Ship") action:@selector(quitApp) key:@"q" to:trayMenu];
+    return trayMenu;
+}
+
+// 网页端 (src/renderer/i18n.ts) 切换界面语言后发来 {type: "language", lang: "zh-CN" | "en"}，据此重建主菜单与托盘菜单
+- (void)userContentController:(WKUserContentController *)userContentController didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (![message.name isEqualToString:@"noship"]) return;
+    id body = message.body;
+    if (![body isKindOfClass:[NSDictionary class]]) return;
+    if (![body[@"type"] isEqualToString:@"language"]) return;
+    NSString *next = [body[@"lang"] isEqualToString:@"en"] ? @"en" : @"zh-CN";
+    if ([gLang isEqualToString:next]) return;
+    gLang = next;
+    [self buildMainMenu];
+    self.statusItem.menu = [self buildTrayMenu];
+}
+
 // 标准 macOS 主菜单；target 为 nil 的项走响应链 (WKWebView 处理 copy:/paste:/undo: 等)
 - (void)buildMainMenu {
     NSMenu *mainMenu = [[NSMenu alloc] init];
 
     NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"No-Ship"];
-    [appMenu addItemWithTitle:@"关于 No-Ship" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [appMenu addItemWithTitle:L(@"关于 No-Ship", @"About No-Ship") action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
     [appMenu addItem:[NSMenuItem separatorItem]];
-    [self addItem:@"显示主窗口" action:@selector(showMainWindow) key:@"0" to:appMenu];
+    [self addItem:L(@"显示主窗口", @"Show Main Window") action:@selector(showMainWindow) key:@"0" to:appMenu];
     [appMenu addItem:[NSMenuItem separatorItem]];
-    [appMenu addItemWithTitle:@"隐藏 No-Ship" action:@selector(hide:) keyEquivalent:@"h"];
-    NSMenuItem *hideOthers = [appMenu addItemWithTitle:@"隐藏其他" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+    [appMenu addItemWithTitle:L(@"隐藏 No-Ship", @"Hide No-Ship") action:@selector(hide:) keyEquivalent:@"h"];
+    NSMenuItem *hideOthers = [appMenu addItemWithTitle:L(@"隐藏其他", @"Hide Others") action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
     hideOthers.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
-    [appMenu addItemWithTitle:@"全部显示" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+    [appMenu addItemWithTitle:L(@"全部显示", @"Show All") action:@selector(unhideAllApplications:) keyEquivalent:@""];
     [appMenu addItem:[NSMenuItem separatorItem]];
-    [self addItem:@"退出 No-Ship" action:@selector(quitApp) key:@"q" to:appMenu];
+    [self addItem:L(@"退出 No-Ship", @"Quit No-Ship") action:@selector(quitApp) key:@"q" to:appMenu];
     NSMenuItem *appItem = [[NSMenuItem alloc] init];
     appItem.submenu = appMenu;
     [mainMenu addItem:appItem];
 
-    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"编辑"];
-    [editMenu addItemWithTitle:@"撤销" action:@selector(undo:) keyEquivalent:@"z"];
-    NSMenuItem *redo = [editMenu addItemWithTitle:@"重做" action:@selector(redo:) keyEquivalent:@"z"];
+    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:L(@"编辑", @"Edit")];
+    [editMenu addItemWithTitle:L(@"撤销", @"Undo") action:@selector(undo:) keyEquivalent:@"z"];
+    NSMenuItem *redo = [editMenu addItemWithTitle:L(@"重做", @"Redo") action:@selector(redo:) keyEquivalent:@"z"];
     redo.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
     [editMenu addItem:[NSMenuItem separatorItem]];
-    [editMenu addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
-    [editMenu addItemWithTitle:@"拷贝" action:@selector(copy:) keyEquivalent:@"c"];
-    [editMenu addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
-    [editMenu addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
+    [editMenu addItemWithTitle:L(@"剪切", @"Cut") action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:L(@"拷贝", @"Copy") action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:L(@"粘贴", @"Paste") action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:L(@"全选", @"Select All") action:@selector(selectAll:) keyEquivalent:@"a"];
     NSMenuItem *editItem = [[NSMenuItem alloc] init];
     editItem.submenu = editMenu;
     [mainMenu addItem:editItem];
 
-    NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:@"显示"];
-    [self addItem:@"重新载入" action:@selector(reloadWebView) key:@"r" to:viewMenu];
-    NSMenuItem *fullScreen = [viewMenu addItemWithTitle:@"进入全屏幕" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+    NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:L(@"显示", @"View")];
+    [self addItem:L(@"重新载入", @"Reload") action:@selector(reloadWebView) key:@"r" to:viewMenu];
+    NSMenuItem *fullScreen = [viewMenu addItemWithTitle:L(@"进入全屏幕", @"Enter Full Screen") action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
     fullScreen.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
     NSMenuItem *viewItem = [[NSMenuItem alloc] init];
     viewItem.submenu = viewMenu;
     [mainMenu addItem:viewItem];
 
-    NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"窗口"];
-    [windowMenu addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-    [windowMenu addItemWithTitle:@"缩放" action:@selector(performZoom:) keyEquivalent:@""];
-    [windowMenu addItemWithTitle:@"关闭窗口 (驻留菜单栏)" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:L(@"窗口", @"Window")];
+    [windowMenu addItemWithTitle:L(@"最小化", @"Minimize") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [windowMenu addItemWithTitle:L(@"缩放", @"Zoom") action:@selector(performZoom:) keyEquivalent:@""];
+    [windowMenu addItemWithTitle:L(@"关闭窗口 (驻留菜单栏)", @"Close Window (stays in the menu bar)") action:@selector(performClose:) keyEquivalent:@"w"];
     [windowMenu addItem:[NSMenuItem separatorItem]];
-    [windowMenu addItemWithTitle:@"前置全部窗口" action:@selector(arrangeInFront:) keyEquivalent:@""];
+    [windowMenu addItemWithTitle:L(@"前置全部窗口", @"Bring All to Front") action:@selector(arrangeInFront:) keyEquivalent:@""];
     NSMenuItem *windowItem = [[NSMenuItem alloc] init];
     windowItem.submenu = windowMenu;
     [mainMenu addItem:windowItem];
