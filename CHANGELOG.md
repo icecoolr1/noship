@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+### Changed
+
+- A new macOS app icon. The generated artwork is now a warm paper rounded square with a single ink sail mark instead of the blue-to-red gradient tile with a dark hole in the middle. A 45-degree hairline gap cuts the sail and a horizontal gap separates the sail from a flat-bottomed hull, so the mark reads as a struck-through boat rather than an empty centre. The geometry is still rasterised in `scripts/icon.mjs` with `sips` / `iconutil` and no extra dependencies, and it scales from 16px to 1024px without special cases ([#29](https://github.com/icecoolr1/noship/issues/29)).
+
 ## [0.7.0] - 2026-12-07
 
 ### Added
@@ -109,7 +115,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/icecoolr1/noship/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/icecoolr1/noship/compare/v0.4.1...v0.5.0
