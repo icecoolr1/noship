@@ -1488,10 +1488,10 @@ test('皮肤：旧偏好值继续有效，未知值回退为跟随系统，跟�
 });
 
 test('独立二进制：路径解析按真实可执行文件位置推导，开发态按源码布局', () => {
-  // 1. 开发 / 普通 Node 运行：按 moduleDir 所在的 dist 布局推导
+  // 1. 开发 / 普通 Node 运行：按 moduleDir 所在的 dist 布局推导（期望值用 path.resolve 构造，Windows 上是盘符路径）
   const dev = resolveAppPaths({ execPath: '/usr/local/bin/node', moduleDir: '/repo/dist/main', standalone: false, homedir: '/home/u' });
-  assert.equal(dev.rendererDir, '/repo/dist/renderer');
-  assert.equal(dev.dataDir, '/repo/.noship-chamber');
+  assert.equal(dev.rendererDir, path.resolve('/repo/dist/renderer'));
+  assert.equal(dev.dataDir, path.resolve('/repo/.noship-chamber'));
 
   // 2. 独立二进制 + 便携布局：可执行文件旁边有 renderer/ 时优先用它
   const portableDir = fs.mkdtempSync(path.join(os.tmpdir(), 'noship-paths-'));
@@ -1517,8 +1517,8 @@ test('独立二进制：路径解析按真实可执行文件位置推导，开�
     standalone: true,
     homedir: '/Users/x',
   });
-  assert.equal(appBundle.rendererDir, '/Applications/No-Ship.app/Contents/Resources/app/renderer');
-  assert.equal(appBundle.dataDir, '/Users/x/Library/Application Support/No-Ship');
+  assert.equal(appBundle.rendererDir, path.resolve('/Applications/No-Ship.app/Contents/Resources/app/renderer'));
+  assert.equal(appBundle.dataDir, path.join('/Users/x', 'Library', 'Application Support', 'No-Ship'));
   assert.ok(appBundle.insideAppBundle);
 
   // 5. 环境变量永远最优先

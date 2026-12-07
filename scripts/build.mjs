@@ -91,6 +91,8 @@ if (!checkOnly) {
 
 function findBun() {
   const candidates = [
+    // 构建本身就由 bun 跑时，process.execPath 就是真实的 bun 可执行文件（npm 装的垫片解析不出它）
+    typeof Bun !== 'undefined' ? process.execPath : null,
     process.env.BUN_INSTALL ? path.join(process.env.BUN_INSTALL, 'bin', 'bun') : null,
     path.join(os.homedir(), '.bun', 'bin', 'bun'),
     path.join(os.homedir(), '.bun', 'bin', 'bun.exe'),
@@ -100,8 +102,17 @@ function findBun() {
   }
   const probe = process.platform === 'win32' ? 'where' : 'which';
   try {
-    const out = execFileSync(probe, ['bun'], { encoding: 'utf8' }).split('\n')[0].trim();
-    if (out && fs.existsSync(out)) return out;
+    const lines = execFileSync(probe, ['bun'], { encoding: 'utf8' }).split('\n').map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      // Windows 上 where 可能返回 npm 的无扩展名 sh 垫片（spawnSync 起不动），优先找真正的 .exe
+      if (process.platform === 'win32') {
+        if (line.toLowerCase().endsWith('.exe') && fs.existsSync(line)) return line;
+        const pkgExe = path.join(path.dirname(line), 'node_modules', 'bun', 'bin', 'bun.exe');
+        if (fs.existsSync(pkgExe)) return pkgExe;
+      } else if (fs.existsSync(line)) {
+        return line;
+      }
+    }
   } catch {
     /* bun not on PATH */
   }
