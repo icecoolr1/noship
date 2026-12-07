@@ -1,37 +1,72 @@
-// No-Ship 应用图标：与侧边栏 .brand-mark 同一设计（Gemini 蓝紫红渐变圆角方块 + 中心暗色圆），
+// No-Ship 应用图标：纸色圆角方块 + 单色墨迹帆船。
+// 帆被一道 45° 细缝切断，船身与帆之间留一道横缝，暗示「无舰」。
 // 纯 Node 绘制 PNG（SDF 抗锯齿），再用 macOS 自带 sips / iconutil 生成 .icns，无第三方依赖。
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 
-const STOPS = [
-  [0, [0x42, 0x85, 0xf4]],
-  [0.55, [0x9b, 0x72, 0xcb]],
-  [1, [0xd9, 0x65, 0x70]],
-];
-const CORE = [0x10, 0x11, 0x13];
+const PAPER = [0xf5, 0xf0, 0xe7];
+const PAPER_EDGE = [0xe7, 0xdf, 0xcf];
+const INK = [0x22, 0x20, 0x1d];
+
+// 以下几何都定义在 1024 的坐标系里，渲染时再按尺寸缩放
+const SAIL = [[540, 244], [540, 548], [300, 548]];
+const SLASH_C = 26;
+const SLASH_HALF = 21;
+const HULL = { top: 592, depth: 94, halfTop: 230, halfBottom: 202, belly: 40 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-
-function gradient(t) {
-  for (let i = 1; i < STOPS.length; i++) {
-    const [t1, c1] = STOPS[i];
-    const [t0, c0] = STOPS[i - 1];
-    if (t <= t1) {
-      const k = (t - t0) / (t1 - t0);
-      return c0.map((c, j) => c + (c1[j] - c) * k);
-    }
-  }
-  return STOPS[STOPS.length - 1][1];
-}
 
 function roundedRectSdf(px, py, cx, cy, half, r) {
   const qx = Math.abs(px - cx) - half + r;
   const qy = Math.abs(py - cy) - half + r;
-  const ox = Math.max(qx, 0);
-  const oy = Math.max(qy, 0);
-  return Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+/** 多边形有符号距离：内部为负，外部为正（用于抗锯齿边缘） */
+function polyDist(px, py, pts) {
+  let d = Infinity;
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    const ex = xj - xi;
+    const ey = yj - yi;
+    const t = Math.max(0, Math.min(1, ((px - xi) * ex + (py - yi) * ey) / (ex * ex + ey * ey)));
+    d = Math.min(d, Math.hypot(xi + t * ex - px, yi + t * ey - py));
+    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside ? -d : d;
+}
+
+/** 船身闭合轮廓：水平上缘 → 两侧微内收 → 椭圆底 */
+function hullPath({ top, depth, halfTop, halfBottom, belly }) {
+  const cx = 512;
+  const cy = top + depth - belly;
+  const pts = [
+    [cx - halfTop, top],
+    [cx + halfTop, top],
+    [cx + halfBottom, cy],
+  ];
+  const steps = 24;
+  for (let i = 1; i < steps; i++) {
+    const a = (i / steps) * Math.PI;
+    pts.push([cx + halfBottom * Math.cos(a), cy + belly * Math.sin(a)]);
+  }
+  pts.push([cx - halfBottom, cy]);
+  return pts;
+}
+
+/** 45° 斜缝：沿 (x - y) 方向的带状空洞，half 为垂直半宽 */
+const slash = (x, y) => Math.abs(x - 512 - (y - 512) - SLASH_C) / Math.SQRT2 - SLASH_HALF;
+
+const HULL_PTS = hullPath(HULL);
+
+/** 图形整体的有符号距离：帆与船身的并集，再挖掉斜缝 */
+function glyph(x, y) {
+  const sail = Math.max(polyDist(x, y, SAIL), -slash(x, y));
+  return Math.min(sail, polyDist(x, y, HULL_PTS));
 }
 
 /** 渲染 size×size 的 RGBA 像素（macOS Big Sur 图标网格：主体约占 80.5%，四周留阴影空间） */
@@ -41,53 +76,43 @@ function renderPixels(size) {
   const cy = size / 2;
   const half = 412 * s;
   const radius = 185 * s;
-  const coreR = 190 * s;
-  const shadowBlur = 40 * s;
-  const shadowDy = 12 * s;
   const px = Buffer.alloc(size * size * 4);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const fx = x + 0.5;
       const fy = y + 0.5;
-      const d = roundedRectSdf(fx, fy, cx, cy, half, radius);
-      const cover = clamp01(0.5 - d);
-
-      // 柔和投影
-      const ds = roundedRectSdf(fx, fy - shadowDy, cx, cy, half, radius);
-      const fall = 1 - clamp01((ds + shadowBlur * 0.25) / (shadowBlur * 1.25));
-      const shadowA = 0.26 * fall * fall * (1 - cover);
+      const cover = clamp01(0.5 - roundedRectSdf(fx, fy, cx, cy, half, radius));
 
       let r = 0;
       let g = 0;
       let b = 0;
-      let a = shadowA;
+      let a = 0;
+      const over = (cr, cg, cb, ca) => {
+        r = cr * ca + r * (1 - ca);
+        g = cg * ca + g * (1 - ca);
+        b = cb * ca + b * (1 - ca);
+        a = ca + a * (1 - ca);
+      };
+
       if (cover > 0) {
-        const t = clamp01((fx - (cx - half) + (fy - (cy - half))) / (4 * half));
-        let [cr, cg, cb] = gradient(t);
-        // 顶部轻微高光
-        const sheen = 0.12 * clamp01(1 - (fy - (cy - half)) / (half * 1.2));
-        cr += (255 - cr) * sheen;
-        cg += (255 - cg) * sheen;
-        cb += (255 - cb) * sheen;
-        // 中心暗色圆 + 内圈细光环
-        const dc = Math.hypot(fx - cx, fy - cy) - coreR;
-        const core = clamp01(0.5 - dc);
-        const ring = 0.18 * clamp01(1 - Math.abs(dc + 6 * s) / (5 * s)) * core;
-        cr = cr * (1 - core) + (CORE[0] + 255 * ring) * core;
-        cg = cg * (1 - core) + (CORE[1] + 255 * ring) * core;
-        cb = cb * (1 - core) + (CORE[2] + 255 * ring) * core;
-        a = cover + shadowA * (1 - cover);
-        const k = cover / a;
-        r = cr * k;
-        g = cg * k;
-        b = cb * k;
+        const gx = fx / s;
+        const gy = fy / s;
+        // 纸色底：极轻的对角明暗过渡，避免死板
+        const tilt = clamp01((gx + gy) / 2048);
+        const paper = PAPER.map((c, i) => c + (PAPER_EDGE[i] - c) * tilt * 0.42);
+        over(paper[0], paper[1], paper[2], cover);
+        const ink = clamp01(0.5 - glyph(gx, gy) * s) * cover;
+        if (ink > 0) over(INK[0], INK[1], INK[2], ink);
       }
+
       const i = (y * size + x) * 4;
-      px[i] = Math.round(r);
-      px[i + 1] = Math.round(g);
-      px[i + 2] = Math.round(b);
-      px[i + 3] = Math.round(a * 255);
+      if (a > 0) {
+        px[i] = Math.round(r / a);
+        px[i + 1] = Math.round(g / a);
+        px[i + 2] = Math.round(b / a);
+      }
+      px[i + 3] = Math.round(clamp01(a) * 255);
     }
   }
   return px;
