@@ -1,5 +1,5 @@
 # 发布：推送 v* tag 后自动构建 macOS 发布包并上传 GitHub release。
-# 正文取自仓库内两份 CHANGELOG 的对应小节；测试失败会中止发布。
+# 正文由 scripts/release-notes.mjs 从两份 CHANGELOG 生成；测试失败会中止发布。
 name: Release
 
 on:
@@ -27,42 +27,11 @@ jobs:
           node scripts/build.mjs
           node --test ./dist/tests/noship.test.js
 
-      - name: Guard: tag must match package.json version
-        run: node --input-type=module -e "import fs from 'node:fs'; const v = JSON.parse(fs.readFileSync('package.json', 'utf8')).version; if ('v' + v !== process.env.TAG) { console.error('tag ' + process.env.TAG + ' does not match package.json version ' + v); process.exit(1); } console.log('version ok: ' + v);"
-
       - name: Build release archive
         run: node scripts/build.mjs --release
 
       - name: Compose release notes (CHANGELOG EN + zh-CN, SHA-256)
-        run: node --input-type=module -e "
-          import fs from 'node:fs';
-          import crypto from 'node:crypto';
-          const tag = process.env.TAG;
-          const ver = tag.replace(/^v/, '');
-          const pick = (file) => {
-            const s = fs.readFileSync(file, 'utf8');
-            const m = s.match(new RegExp('^## \\\\[' + ver.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\][^\\\\n]*\\\\n([\\\\s\\\\S]*?)(?=^## \\\\[)', 'm'));
-            if (!m) { console.error('no [' + ver + '] section in ' + file); process.exit(1); }
-            return m[1].trim();
-          };
-          const zip = 'dist/release/No-Ship-' + ver + '-macos-arm64.zip';
-          if (!fs.existsSync(zip)) { console.error('missing ' + zip); process.exit(1); }
-          const sha = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
-          const body =
-            'Early pre-release. Still has known bugs; interfaces and data formats may change. macOS (Apple Silicon) only; Windows and Linux are not verified.\n' +
-            '早期预发布版本，仍有已知 bug。仅支持 macOS（Apple Silicon）；Windows / Linux 未验证。\n\n' +
-            pick('CHANGELOG.md') + '\n\n' + pick('CHANGELOG.zh-CN.md') + '\n\n' +
-            '**Requirements / 要求**\n' +
-            '- Node.js 22.13+ installed separately / 需自行安装 Node.js 22.13+\n' +
-            '- Ad-hoc signed, not notarized. First launch: right-click -> Open, or `xattr -dr com.apple.quarantine /Applications/No-Ship.app`\n' +
-            '  仅 ad-hoc 签名、未公证，首次启动请右键「打开」或执行上述 xattr 命令。\n\n' +
-            '**Disclaimer / 免责声明**: For communication and learning only. Do not use for commercial purposes or in violation of the laws of any country or region. 仅用作交流学习，请勿用于商业行为或违反各国法律。\n\n' +
-            'SHA-256: `' + sha + '`\n\n' +
-            'Full changelog: https://github.com/icecoolr1/noship/blob/main/CHANGELOG.md\n';
-          fs.writeFileSync('release-body.md', body);
-          fs.writeFileSync('sha.txt', sha + '\n');
-          console.log('sha256:', sha);
-          "
+        run: node scripts/release-notes.mjs
 
       - name: Create release and upload asset
         env:
