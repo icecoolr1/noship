@@ -79,6 +79,33 @@ function glyphRaw(x, y) {
   return Math.min(sail, polyDist(x, y, HULL_PTS));
 }
 
+// 墨迹本身（未经 GLYPH_SCALE/GLYPH_CENTER_Y 居中）的包围盒：帆+船身的几何坐标范围
+const GLYPH_BBOX = { x0: 282, x1: 742, y0: 244, y1: 686 };
+const GLYPH_BCX = (GLYPH_BBOX.x0 + GLYPH_BBOX.x1) / 2;
+const GLYPH_BCY = (GLYPH_BBOX.y0 + GLYPH_BBOX.y1) / 2;
+const GLYPH_BSPAN = Math.max(GLYPH_BBOX.x1 - GLYPH_BBOX.x0, GLYPH_BBOX.y1 - GLYPH_BBOX.y0);
+
+/**
+ * 渲染菜单栏托盘用的 template image：只画墨迹（纯黑 + alpha），不画纸色底和圆角方块，
+ * 系统会按菜单栏明暗自动着色（NSImage.template = YES）。帆船按自身包围盒居中、按 fill 比例填满画布。
+ */
+function renderTrayPixels(size, fill = 0.86) {
+  const scale = (size * fill) / GLYPH_BSPAN;
+  const px = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const fx = x + 0.5;
+      const fy = y + 0.5;
+      const gx = (fx - size / 2) / scale + GLYPH_BCX;
+      const gy = (fy - size / 2) / scale + GLYPH_BCY;
+      const a = clamp01(0.5 - glyphRaw(gx, gy) * scale);
+      const i = (y * size + x) * 4;
+      px[i + 3] = Math.round(a * 255);
+    }
+  }
+  return px;
+}
+
 /** 渲染 size×size 的 RGBA 像素（macOS Big Sur 图标网格：主体约占 80.5%，四周留阴影空间） */
 function renderPixels(size) {
   const s = size / 1024;
@@ -153,8 +180,8 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 
-export function renderIconPng(size = 1024) {
-  const px = renderPixels(size);
+/** 把 RGBA 像素编码成 PNG（8-bit，带 alpha） */
+function encodeRgbaPng(size, px) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   for (let y = 0; y < size; y++) {
     raw[y * (size * 4 + 1)] = 0;
@@ -171,6 +198,24 @@ export function renderIconPng(size = 1024) {
     chunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+export function renderIconPng(size = 1024) {
+  return encodeRgbaPng(size, renderPixels(size));
+}
+
+/** 渲染菜单栏托盘图标 PNG：纯黑墨迹 + alpha，交给 NSImage 当 template image 用 */
+export function renderTrayPng(size, fill = 0.86) {
+  return encodeRgbaPng(size, renderTrayPixels(size, fill));
+}
+
+/** 生成菜单栏托盘用的 TrayIcon.png / @2x / @3x（18pt 规格），写入 resourcesDir */
+export function buildTrayIcons(resourcesDir) {
+  for (const scale of [1, 2, 3]) {
+    const size = 18 * scale;
+    const name = `TrayIcon${scale === 1 ? '' : `@${scale}x`}.png`;
+    fs.writeFileSync(path.join(resourcesDir, name), renderTrayPng(size));
+  }
 }
 
 /** 生成 AppIcon.icns；失败时返回 false（不影响其余构建） */

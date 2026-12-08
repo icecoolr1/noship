@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildIcns } from './icon.mjs';
+import { buildIcns, buildTrayIcons } from './icon.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -181,6 +181,9 @@ function buildMacNativeAppBundle(hasBinary) {
     console.warn('[No-Ship Build] AppIcon.icns 生成失败（sips / iconutil 不可用），将使用系统默认图标');
   }
 
+  // 顶部菜单栏托盘图标：与 AppIcon 同一套帆船墨迹几何，只是去掉纸色底、按 18pt 规格单色 template 渲染
+  buildTrayIcons(resourcesDir);
+
   // 开发构建：直接引用本机 node 与 dist 路径；发布构建：内置载荷并在运行时解析 node
   let launchBlock;
   let resolveNodeMethod = '';
@@ -267,7 +270,9 @@ ${launchBlock}
 
     // 3. 创建 macOS 顶部菜单栏任务栏托盘图标 (NSStatusItem)
     self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
-    self.statusItem.button.title = @"🛸 No-Ship";
+    NSImage *trayIcon = [NSImage imageNamed:@"TrayIcon"];
+    trayIcon.template = YES;
+    self.statusItem.button.image = trayIcon;
     self.statusItem.menu = [self buildTrayMenu];
 
     // 4. 创建原生桌面窗口与 WKWebView

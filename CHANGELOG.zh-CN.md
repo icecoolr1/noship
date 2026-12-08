@@ -8,6 +8,12 @@
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-08
+
+### 修复
+
+- 菜单栏托盘状态项原来是硬编码的飞碟 emoji 加应用名文字，不是真正的图标，和旁边其他应用的单色图标风格不搭。现在改为加载与 Dock 图标同一套帆船墨迹几何生成的模板图片（18pt，1x/2x/3x），由系统按菜单栏明暗自动着色，不再显示文字（[#33](https://github.com/icecoolr1/noship/issues/33)）。
+
 ## [0.8.1] - 2026-12-07
 
 ### 修复
@@ -121,7 +127,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/icecoolr1/noship/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/icecoolr1/noship/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
