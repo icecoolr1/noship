@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-08
+
+### Fixed
+
+- The menu-bar status item showed a hardcoded flying-saucer emoji and the app name as plain text instead of a real icon, looking unpolished next to other apps' monochrome glyph icons. It now loads a template image built from the same sailboat-ink geometry as the Dock icon (18pt, 1x/2x/3x), auto-tinted by the system for light/dark menu bars, with no text label ([#33](https://github.com/icecoolr1/noship/issues/33)).
+
 ## [0.8.1] - 2026-12-07
 
 ### Fixed
@@ -121,7 +127,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/icecoolr1/noship/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/icecoolr1/noship/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/icecoolr1/noship/compare/v0.6.0...v0.7.0
