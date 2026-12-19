@@ -120,10 +120,10 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
    git push origin v<版本>
    ```
    remote 为 HTTPS，推送凭证由 macOS 钥匙串的 credential helper 提供，无需额外参数。推送 tag 会触发发布工作流。
-7. 发布由 `.github/workflows/release.yml` 自动完成：tag 推送后 Actions 会跑构建与全量测试、校验 tag 与 `package.json` 版本一致、`npm install -g bun` 后用 `npm run pack:mac` 打包（内嵌 bun 编译的独立核心二进制，最终用户不需要 Node.js）、从两份 CHANGELOG 抽取对应小节生成正文（含 SHA-256 与免责声明）并以 pre-release 创建 GitHub release、上传 zip 资源。AI 不再手工构建或用 API 上传。
+7. 发布由 `.github/workflows/release.yml` 自动完成：tag 推送后 macOS 与 Windows 两个构建任务并行跑构建与全量测试、校验 tag 与 `package.json` 版本一致、`npm install -g bun` 后各自用 `bun scripts/build.mjs --release` 打包（都内嵌 bun 编译的独立核心二进制，最终用户不需要 Node.js；Windows 包由 WinForms + WebView2 原生壳编译而成，需要 `setup-dotnet`），再由 publish 任务汇总两个压缩包、从两份 CHANGELOG 抽取对应小节生成正文（含每个文件的 SHA-256 与免责声明）并以 pre-release 创建 GitHub release、上传全部 zip 资源。AI 不再手工构建或用 API 上传。
 8. 验证（等 Actions 跑完后）：workflow 结论为 success、release 页面可访问、资源状态为 `uploaded`、正文里 CHANGELOG 小节与 SHA-256 齐全、对应 issue 已关闭或已评论发布版本。失败时读取 job 日志定位原因，修好后重跑（重跑即可，或删掉 release 重新推 tag）。
 
-桌面客户端仍只发布 macOS 包；Windows / Linux 的核心层由 `.github/workflows/ci.yml` 在三个系统上构建并跑测试，但不发布客户端。
+桌面客户端发布 macOS（Apple Silicon）与 Windows（x64）包；Linux 的核心层由 `.github/workflows/ci.yml` 构建并跑测试，但不发布客户端。
 
 ## 5. 对外操作与安全
 
@@ -134,10 +134,10 @@ curl -sS -X POST -H "Authorization: Bearer $GH_T" -H "Accept: application/vnd.gi
 
 ## 6. CI 与 Actions
 
-- `.github/workflows/ci.yml`：push 到 `main` 和所有 PR 触发，在 `macos-latest`、`ubuntu-latest`、`windows-latest` 三个系统各跑一次 `node scripts/build.mjs` + `node --test ./dist/tests/noship.test.js`。仓库零 npm 依赖，不需要 install 步骤。
+- `.github/workflows/ci.yml`：push 到 `main` 和所有 PR 触发，在 `macos-latest`、`ubuntu-latest`、`windows-latest` 三个系统各跑一次 `node scripts/build.mjs` + `node --test ./dist/tests/noship.test.js`。仓库零 npm 依赖，不需要 install 步骤。另有 `desktop-windows` 任务在 `windows-latest` 上用 `bun scripts/build.mjs --release` 编译 WinForms + WebView2 壳并打包，冒烟验证壳启动核心、核心随壳退出，并把 zip 作为 `No-Ship-windows-x64` artifact 上传。
 - 推送任何提交到 `main`（包括 docs / ci 这类直推提交）后，应等 CI 跑完确认全绿再继续；失败时读 job 日志定位，先修再推。
 - `.github/workflows/release.yml`：只在推送 `v*` tag 时触发（见第 4 节）；分支推送不应触发它。工作流里不要把 `${{ github.* }}` 写进 `run:` 命令，一律通过 `env:` 传入（防注入）；需要生成正文等逻辑时放进 `scripts/` 下的独立脚本，不要把代码内联进 YAML——YAML 双引号的转义规则和 shell/JS 不一样，曾因此产出解析失败的无效工作流。
-- Windows / Linux 目前只覆盖核心层（本地服务、金库、云驱动、CLI、网页端载荷），桌面客户端仍仅限 macOS；在这两个系统上验证界面用 CLI 和浏览器打开 `http://127.0.0.1:17788`。
+- Linux 目前只覆盖核心层（本地服务、金库、云驱动、CLI、网页端载荷），没有桌面客户端，验证界面用 CLI 和浏览器打开 `http://127.0.0.1:17788`。Windows 桌面客户端由 `desktop-windows` 任务构建与冒烟（本机没有 Windows 工具链时，改 `scripts/windows/` 下的 C# 或 `scripts/build.mjs` 的 Windows 打包逻辑后靠 CI 验证）；Windows 上的桌面壳、托盘与 WebView2 行为尚未在真机上人工验证。
 
 ## 7. 本机开发环境注意事项
 

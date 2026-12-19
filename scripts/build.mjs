@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildIcns, buildTrayIcons } from './icon.mjs';
+import { buildIcns, buildIco, buildTrayIcons } from './icon.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -78,10 +78,14 @@ if (!checkOnly) {
     fs.chmodSync(cliBin, 0o755);
   }
 
-  // 在 macOS 平台自动生成含顶部菜单栏托盘 (NSStatusItem) 与 WKWebView 窗口的 No-Ship.app 原生客户端包
+  // 在 macOS 平台自动生成含顶部菜单栏托盘 (NSStatusItem) 与 WKWebView 窗口的 No-Ship.app 原生客户端包；
+  // 在 Windows 平台（仅 --release）自动生成含系统托盘与 WebView2 窗口的 No-Ship 桌面客户端压缩包
   const hasBinary = !checkOnly && buildStandaloneBinary();
   if (process.platform === 'darwin') {
     buildMacNativeAppBundle(hasBinary);
+  }
+  if (process.platform === 'win32') {
+    buildWindowsDesktopBundle(hasBinary);
   }
 
   console.log(`[No-Ship Build] Compiled ${allTsFiles.length} TypeScript modules into dist/`);
@@ -138,6 +142,75 @@ function buildStandaloneBinary() {
   });
   console.log(`[No-Ship Build] Standalone binary: dist/bin/${binName} (bun build --compile)`);
   return true;
+}
+
+/**
+ * Windows 桌面客户端：WinForms (.NET Framework 4.8) + WebView2 原生壳，内嵌 bun 编译的独立核心 NoShipCore.exe。
+ * 需要 dotnet SDK（GitHub Actions 的 windows runner 自带；NuGet 还原 Microsoft.Web.WebView2 与 net48 引用程序集）。
+ * 只有 --release 才打包：非发布构建跳过，避免拖慢普通 CI 测试任务。
+ */
+function buildWindowsDesktopBundle(hasBinary) {
+  if (!releaseBuild) return;
+  if (!hasBinary) {
+    throw new Error('发布构建需要 dist/bin/noship.exe 独立核心二进制（先安装 bun）');
+  }
+  if (process.arch !== 'x64') {
+    throw new Error(`Windows 桌面客户端目前只支持 x64 构建（当前进程架构: ${process.arch}）`);
+  }
+  const workDir = path.join(distDir, 'windows');
+  const projectDir = path.join(workDir, 'src');
+  fs.rmSync(workDir, { recursive: true, force: true });
+  fs.mkdirSync(projectDir, { recursive: true });
+
+  const shellSrcDir = path.join(rootDir, 'scripts', 'windows');
+  for (const file of ['NoShip.csproj', 'Program.cs', 'App.config', 'app.manifest']) {
+    fs.copyFileSync(path.join(shellSrcDir, file), path.join(projectDir, file));
+  }
+  buildIco(path.join(projectDir, 'app.ico'));
+
+  const publishDir = path.join(workDir, 'publish');
+  execFileSync(
+    'dotnet',
+    ['build', path.join(projectDir, 'NoShip.csproj'), '-c', 'Release', '-o', publishDir, `-p:Version=${pkgVersion}`, '-nologo'],
+    { stdio: 'inherit' }
+  );
+
+  const bundleDir = path.join(workDir, 'No-Ship');
+  fs.mkdirSync(bundleDir, { recursive: true });
+  const required = [
+    'No-Ship.exe',
+    'Microsoft.Web.WebView2.Core.dll',
+    'Microsoft.Web.WebView2.WinForms.dll',
+    'WebView2Loader.dll',
+  ];
+  for (const file of required) {
+    const from = path.join(publishDir, file);
+    if (!fs.existsSync(from)) {
+      throw new Error(`Windows 桌面壳构建产物缺少 ${file}（dotnet build 输出目录: ${publishDir}）`);
+    }
+    fs.copyFileSync(from, path.join(bundleDir, file));
+  }
+  // PerMonitorV2 高 DPI 支持需要与 exe 同名的 .config；缺失时不阻断（只是高 DPI 下可能缩放模糊）
+  const exeConfig = path.join(publishDir, 'No-Ship.exe.config');
+  if (fs.existsSync(exeConfig)) {
+    fs.copyFileSync(exeConfig, path.join(bundleDir, 'No-Ship.exe.config'));
+  }
+
+  // 独立核心二进制改名为 NoShipCore.exe，放在 No-Ship.exe 旁边；网页资源放在同目录 renderer/（resolveAppPaths 的便携布局）
+  fs.copyFileSync(path.join(distDir, 'bin', 'noship.exe'), path.join(bundleDir, 'NoShipCore.exe'));
+  fs.cpSync(path.join(distDir, 'renderer'), path.join(bundleDir, 'renderer'), { recursive: true });
+
+  const releaseDir = path.join(distDir, 'release');
+  fs.mkdirSync(releaseDir, { recursive: true });
+  const zipPath = path.join(releaseDir, `No-Ship-${pkgVersion}-windows-x64.zip`);
+  fs.rmSync(zipPath, { force: true });
+  execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', `Compress-Archive -Path '${bundleDir}' -DestinationPath '${zipPath}' -Force`],
+    { stdio: 'inherit' }
+  );
+  console.log(`[No-Ship Build] Built native Windows desktop client: dist/windows/No-Ship/No-Ship.exe`);
+  console.log(`[No-Ship Build] Release archive: dist/release/${path.basename(zipPath)}`);
 }
 
 function buildMacNativeAppBundle(hasBinary) {

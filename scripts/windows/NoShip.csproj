@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    No-Ship Windows 桌面壳：WinForms (.NET Framework 4.8，Windows 10 1903+ / Windows 11 自带) + WebView2。
+    只由 GitHub Actions 的 windows runner（或装有 .NET SDK 的 Windows）通过 scripts/build.mjs --release 编译，
+    产物 dist/windows/No-Ship/No-Ship.exe 与内嵌的独立核心 NoShipCore.exe、renderer/ 放在同一目录。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AssemblyName>No-Ship</AssemblyName>
+    <RootNamespace>NoShip</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>No-Ship</AssemblyTitle>
+    <Product>No-Ship</Product>
+    <Company>No-Ship</Company>
+    <Description>No-Ship (无舰) desktop client</Description>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- net48 的引用程序集在非 Windows 与未装目标包的机器上由该 NuGet 包提供 -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- 运行时由 Windows 自带的 Evergreen WebView2 Runtime 提供，这里只带托管程序集与 x64 loader -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 多尺寸 .ico：既作为 Win32 应用图标，也作为托管资源供窗口 / 托盘按尺寸加载 -->
+    <EmbeddedResource Include="app.ico" LogicalName="NoShip.app.ico" />
+    <None Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll" Link="WebView2Loader.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

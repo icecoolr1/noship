@@ -134,16 +134,16 @@ Then: **Credentials** → add an AccessKey → **Spot nodes** → pick region / 
 | Platform | Status |
 | --- | --- |
 | macOS (Apple Silicon) | **Verified.** Native menu-bar app + window, release archive provided. |
-| Windows | The core (local service, vault, cloud drivers, CLI, web UI) is built and tested on Windows by [CI](.github/workflows/ci.yml), but the desktop client is macOS only — use the CLI and the web UI in a browser. No client release. |
-| Linux | Same as Windows: core built and tested by CI, desktop client not provided. |
+| Windows (x64) | **Built and smoke-tested in CI, not yet verified on a real machine.** Native tray app + window (WinForms + WebView2), release archive provided; needs the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10). |
+| Linux | Core (local service, vault, cloud drivers, CLI, web UI) built and tested by CI; no desktop client — use the CLI and the web UI in a browser. |
 
 Only Alibaba Cloud has been exercised against a real account (balance, prices, ordering, release, remote subscription with a real Let's Encrypt certificate). Tencent Cloud and Volcengine are implemented against their public API documentation and covered by a simulator in `tests/fakeCloud.ts`; treat them as **experimental**. Hysteria 2 / TUIC node deployment and importing the remote subscription on a real phone client have not been verified end to end either.
 
 ## Requirements
 
-- To **run** the macOS client: nothing — since v0.7.0 the app embeds a standalone core binary built with `bun build --compile`; no Node.js or other runtime is required.
-- macOS to build or run the native app; the system `ssh` command (used to provision and manage nodes) is also bundled with Windows 10+ and common Linux distributions.
-- To **develop**: Node.js 22.13+ **or** [Bun](https://bun.sh) 1.4+ (Bun also produces the standalone binary; CI installs it automatically). On Windows / Linux: `git clone`, build, then `node dist/main/index.js` / `./dist/bin/noship --serve` (web UI at `http://127.0.0.1:17788`) or the `noship` CLI. CI builds, tests and smoke-tests the standalone binary on all three systems.
+- To **run** the macOS or Windows client: nothing — since v0.7.0 the macOS app and the Windows client embed a standalone core binary built with `bun build --compile`; no Node.js or Bun is required. The Windows client (Windows 10/11 x64) also needs the Microsoft Edge WebView2 Runtime, which is preinstalled on Windows 11 and most Windows 10 machines.
+- macOS to build or run the macOS app, Windows with the .NET SDK to build the Windows client locally (CI's Windows runners build it automatically); the system `ssh` command (used to provision and manage nodes) is also bundled with Windows 10+ and common Linux distributions.
+- To **develop**: Node.js 22.13+ **or** [Bun](https://bun.sh) 1.4+ (Bun also produces the standalone binary; CI installs it automatically). On Windows / Linux: `git clone`, build, then `node dist/main/index.js` / `./dist/bin/noship --serve` (web UI at `http://127.0.0.1:17788`) or the `noship` CLI. CI builds, tests and smoke-tests the standalone binary on all three systems, and builds the Windows desktop package on Windows.
 - A cloud account with an AccessKey. A **sub-account** is recommended, with these permissions: ECS/CVM instances and images (read/write), VPC / subnet / security group (read/write), and read-only billing balance (optional; without it the balance shows "—"). See [Required API permissions](#required-api-permissions) for the exact actions.
 - Spot nodes must be able to reach GitHub (to download sing-box). Remote subscription needs the node's TCP port 80 reachable from the public Internet; in mainland China regions port 80 may be blocked by the provider without ICP filing.
 
@@ -217,7 +217,13 @@ Tencent Cloud and Volcengine also bill by traffic; whether they offer a free quo
 
 Application data (the encrypted vault) is stored in `~/Library/Application Support/No-Ship`. Override with the `NOSHIP_DATA_DIR` environment variable.
 
-### Option 2: build from source
+### Option 2: Windows release archive (x64)
+
+1. Download `No-Ship-<version>-windows-x64.zip` from the [Releases](https://github.com/icecoolr1/noship/releases) page and unzip it to a folder of your choice (for example `%LOCALAPPDATA%\Programs\No-Ship`). Keep the `No-Ship` folder together: `No-Ship.exe` launches the bundled core `NoShipCore.exe` and loads the UI from the `renderer` subfolder.
+2. No Node.js or Bun needed. The window is rendered by the Microsoft Edge WebView2 Runtime, which is preinstalled on Windows 11 and most Windows 10 machines; if it is missing, install the [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The build is not code-signed, so SmartScreen may warn on first launch.
+3. Run `No-Ship.exe`. Closing the window hides it to the notification-area tray — quit from the tray menu to stop the core. Application data (the encrypted vault) is stored in `%APPDATA%\No-Ship`; override with the `NOSHIP_DATA_DIR` environment variable. The client is built and smoke-tested in CI on Windows, but has not been verified on a real machine yet.
+
+### Option 3: build from source
 
 ```bash
 git clone https://github.com/icecoolr1/noship.git
@@ -228,11 +234,12 @@ open dist/mac/No-Ship.app
 # or run only the local service and open http://127.0.0.1:17788
 npm start
 
-# build a distributable archive into dist/release/
+# build a distributable archive into dist/release/ (macOS on macOS, Windows on Windows)
 npm run pack:mac
+npm run pack:win      # Windows: needs the .NET SDK on PATH; produces No-Ship-<version>-windows-x64.zip
 ```
 
-A development build keeps its vault in `<repo>/.noship-chamber` (git-ignored) and records the absolute path of the local `node` in the app, so it is not portable; use `npm run pack:mac` for a distributable app.
+A development build keeps its vault in `<repo>/.noship-chamber` (git-ignored) and records the absolute path of the local `node` in the app, so it is not portable; use `npm run pack:mac` (or `pack:win` on Windows) for a distributable app.
 
 ## Usage
 
@@ -326,14 +333,14 @@ After a spot node is `running`, the app opens port 80 (ACME challenge only) and 
 - The vault key is derived from a machine identifier, so the vault file cannot be decrypted on another machine.
 - Cost shown is an **estimate** (spot unit price × runtime) and excludes traffic (see [Public traffic costs](#public-traffic-costs)); the cloud bill is authoritative. Always verify in your cloud console that no instance is left running.
 - Do not manage nodes that No-Ship has launched or adopted through the cloud console or the provider's API (releasing, stopping, resetting and so on). The app is not aware of such changes; to retire a node, use **Scuttle** in the app or `./bin/noship down <NODE_ID>`.
-- Never commit or share `.noship-chamber/` or `~/Library/Application Support/No-Ship`.
+- Never commit or share `.noship-chamber/`, `~/Library/Application Support/No-Ship` or `%APPDATA%\No-Ship`.
 
 ## Project layout
 
 ```text
 bin/noship                 CLI entry
 docs/                      Product and architecture notes (Chinese)
-scripts/                   build.mjs (TS -> JS, macOS app bundle, release), icon.mjs
+scripts/                   build.mjs (TS -> JS, macOS app bundle, Windows desktop bundle, release), icon.mjs, windows/ (WinForms + WebView2 shell)
 src/shared/                Shared domain types
 src/main/                  Main process: crypto, vault, cloud drivers (src/main/cloud/drivers),
                            provisioner, Clash, ACME, remote subscription, billing watchdog, tray, local server
@@ -351,7 +358,7 @@ tests/                     End-to-end tests with a fake cloud and fake ACME serv
 
 1. **New cloud providers.** Candidates that fit the model (cheap or spot/preemptible instances, an HTTP API, a public IPv4): AWS, Google Cloud, Azure, Oracle Cloud, Huawei Cloud, Baidu Cloud, Vultr, Linode (Akamai), DigitalOcean, Hetzner, and others. Pick one you actually have an account on, so it can be tested for real.
 2. **Verifying the clouds we already ship.** Tencent Cloud and Volcengine are implemented from public API documentation and only covered by a simulator. Running them against a real account and reporting (or fixing) what differs is a very useful contribution.
-3. **Windows and Linux.** The code has branches for them but nobody has verified them yet.
+3. **Windows and Linux.** The Windows desktop client is built and smoke-tested in CI but has not been run on a real machine yet; Linux still has no desktop client and its code branches are unverified.
 4. **Real-device checks.** Importing the remote subscription on Clash Mi / FlClash / other Mihomo clients, and Hysteria 2 / TUIC deployment.
 5. Documentation, translations, UI polish, and tests.
 

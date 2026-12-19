@@ -1,6 +1,7 @@
-# CI：三个系统各跑一次 TypeScript 编译 + 全量测试。
+# CI：三个系统各跑一次 TypeScript 编译 + 全量测试；另外编译 Windows 桌面客户端并冒烟，
+# 产物可作为 Actions artifact 下载（No-Ship-windows-x64）。
 # 零 npm 依赖，无需 npm install，直接用 runner 自带的 Node。
-# Windows / Linux 的桌面客户端尚不存在，这里只验证核心层（服务、金库、云驱动、CLI、网页端载荷）。
+# Linux 的桌面客户端尚不存在，三个系统都只验证核心层（服务、金库、云驱动、CLI、网页端载荷）。
 name: CI
 
 on:
@@ -73,3 +74,52 @@ jobs:
           export NOSHIP_ADDR=127.0.0.1:17802 NOSHIP_DATA_DIR="$(mktemp -d)"
           ./dist/bin/noship* status | grep -q "No-Ship" || { echo "cli self-spawn failed"; exit 1; }
           curl -sf "$NOSHIP_ADDR/api/v1/status" | grep -q '"version"' || { echo "self-spawned daemon not reachable"; exit 1; }
+
+  # Windows 桌面客户端：WinForms + WebView2 原生壳 + 内嵌独立核心，打成 No-Ship-<版本>-windows-x64.zip 供下载。
+  # 没有本地 Windows 工具链也能验证 C# 是否能编译、客户端能否启动核心并在退出时带走它。
+  desktop-windows:
+    name: Windows desktop client (win-x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install bun (build-time tool only)
+        run: npm install -g bun
+
+      - name: Build the Windows desktop package
+        run: bun scripts/build.mjs --release
+
+      - name: Smoke test the Windows desktop shell (spawns the core, core dies with the shell)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\windows\No-Ship\No-Ship.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            if ($p.HasExited) { throw "No-Ship.exe exited early with code $($p.ExitCode)" }
+            try {
+              $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:17788/api/v1/status" -TimeoutSec 2
+              if ($r.Content -match '"version"') { $ok = $true; break }
+            } catch {}
+            Start-Sleep -Seconds 1
+          }
+          if (-not $ok) { throw "the local core did not become reachable from the shell" }
+          if (-not (Get-Process NoShipCore -ErrorAction SilentlyContinue)) { throw "NoShipCore.exe is not running" }
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 2
+          if (Get-Process NoShipCore -ErrorAction SilentlyContinue) { throw "NoShipCore.exe outlived the desktop shell" }
+          Write-Host "Windows shell smoke test passed."
+
+      - name: Upload the Windows desktop package
+        uses: actions/upload-artifact@v4
+        with:
+          name: No-Ship-windows-x64
+          path: dist/release/No-Ship-*-windows-x64.zip
+          if-no-files-found: error
