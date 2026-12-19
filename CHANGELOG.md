@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
+### Added
+
+- A native Windows desktop client that matches the macOS app ([#35](https://github.com/icecoolr1/noship/issues/35)). It is a small WinForms (.NET Framework 4.8, in-box on Windows 10/11) shell that hosts the web UI in WebView2 and ships as `No-Ship-<version>-windows-x64.zip` together with the standalone core `NoShipCore.exe` and the `renderer/` assets, so end users need neither Node.js nor Bun. It starts the core with `NOSHIP_DATA_DIR=%APPDATA%\No-Ship`, opens a 1240×820 window (minimum 880×600) with the app icon, hides to the notification-area tray when closed, offers the same tray menu as macOS (Show / Hide Main Window, Reload Node List, Emergency Scuttle All, Quit), follows the system language and the in-app language switch through WebView2 messages, brings the existing window back when launched a second time, and kills the core when the shell exits (a job object also covers the shell being killed). The window and tray icons are generated from the same sailboat-ink artwork as a multi-size `.ico`.
+- CI gains a `desktop-windows` job on `windows-latest`: it builds the Windows package, smoke-tests that the shell starts the core, the local API answers and the core exits with the shell, and uploads the zip as the `No-Ship-windows-x64` artifact. The release workflow now builds macOS and Windows packages in parallel and publishes both zips, with a SHA-256 checksum listed per asset ([#35](https://github.com/icecoolr1/noship/issues/35)).
+
+### Changed
+
+- The renderer now also sends language changes through `window.chrome.webview.postMessage` when the macOS WebKit message handler is not present, so the Windows shell can localize its tray menu the same way ([#35](https://github.com/icecoolr1/noship/issues/35)).
+
 ## [0.8.2] - 2026-12-08
 
 ### Fixed
@@ -127,7 +138,8 @@ First public release. This is an early, pre-stable version and still has known b
 - The macOS app is not notarized; first launch requires manual approval. Node.js 22.13+ must be installed separately.
 - Mainland China regions may block port 80 without ICP filing, which prevents certificate issuance.
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/icecoolr1/noship/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/icecoolr1/noship/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/icecoolr1/noship/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0

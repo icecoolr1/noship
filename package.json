@@ -1,7 +1,7 @@
 {
   "name": "noship-desktop",
   "productName": "No-Ship",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "description": "No-Ship — zero-dependency TypeScript desktop client that orchestrates multi-cloud spot nodes and generates Clash Verge Rev / Mihomo configs. For learning and research only.",
   "license": "MIT",
   "repository": {
@@ -35,6 +35,7 @@
     "check": "node ./scripts/build.mjs --check-only",
     "start": "node ./scripts/build.mjs && node ./dist/main/index.js",
     "test": "node ./scripts/build.mjs && node --test ./dist/tests/noship.test.js",
-    "pack:mac": "node ./scripts/build.mjs --release"
+    "pack:mac": "node ./scripts/build.mjs --release",
+    "pack:win": "node ./scripts/build.mjs --release"
   }
 }
