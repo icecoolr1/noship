@@ -1,6 +1,7 @@
 // No-Ship 应用图标：纸色圆角方块 + 单色墨迹帆船。
 // 帆被一道 45° 细缝切断，船身与帆之间留一道横缝，暗示「无舰」。
-// 纯 Node 绘制 PNG（SDF 抗锯齿），再用 macOS 自带 sips / iconutil 生成 .icns，无第三方依赖。
+// 纯 Node 绘制 PNG（SDF 抗锯齿），再用 macOS 自带 sips / iconutil 生成 .icns，无第三方依赖；
+// Windows 的 .ico 同样在这里按多档尺寸生成（32 位 BGRA DIB），供 WinForms 窗口与托盘图标使用。
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -207,6 +208,64 @@ export function renderIconPng(size = 1024) {
 /** 渲染菜单栏托盘图标 PNG：纯黑墨迹 + alpha，交给 NSImage 当 template image 用 */
 export function renderTrayPng(size, fill = 0.86) {
   return encodeRgbaPng(size, renderTrayPixels(size, fill));
+}
+
+/** 单档尺寸的 ICO 位图：BITMAPINFOHEADER + 自下而上的 32 位 BGRA 像素 + 全 0 的 AND 掩码 */
+function encodeIcoDib(size, px) {
+  const header = Buffer.alloc(40);
+  const xorSize = size * size * 4;
+  const maskStride = Math.floor((size + 31) / 32) * 4;
+  const maskSize = maskStride * size;
+  header.writeUInt32LE(40, 0);
+  header.writeInt32LE(size, 4);
+  header.writeInt32LE(size * 2, 8); // XOR 位图 + AND 掩码，高度是两倍
+  header.writeUInt16LE(1, 12);
+  header.writeUInt16LE(32, 14);
+  header.writeUInt32LE(0, 16); // BI_RGB
+  header.writeUInt32LE(xorSize + maskSize, 20);
+  const xor = Buffer.alloc(xorSize);
+  for (let y = 0; y < size; y++) {
+    const srcRow = (size - 1 - y) * size * 4;
+    const dstRow = y * size * 4;
+    for (let x = 0; x < size; x++) {
+      const s = srcRow + x * 4;
+      const d = dstRow + x * 4;
+      xor[d] = px[s + 2];
+      xor[d + 1] = px[s + 1];
+      xor[d + 2] = px[s];
+      xor[d + 3] = px[s + 3];
+    }
+  }
+  return Buffer.concat([header, xor, Buffer.alloc(maskSize)]);
+}
+
+/** 生成 .ico：每档尺寸一个 32 位 DIB 帧，.NET Framework 的 Icon / NotifyIcon 与资源管理器都能直接读取 */
+export function renderIco(sizes = [16, 24, 32, 48, 64, 128, 256]) {
+  const images = sizes.map((size) => encodeIcoDib(size, renderPixels(size)));
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(images.length, 4);
+  const entries = [];
+  let offset = 6 + images.length * 16;
+  for (let i = 0; i < images.length; i++) {
+    const size = sizes[i];
+    const entry = Buffer.alloc(16);
+    entry[0] = size >= 256 ? 0 : size; // 0 表示 256
+    entry[1] = size >= 256 ? 0 : size;
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(images[i].length, 8);
+    entry.writeUInt32LE(offset, 12);
+    entries.push(entry);
+    offset += images[i].length;
+  }
+  return Buffer.concat([header, ...entries, ...images]);
+}
+
+/** 写出 Windows 应用图标 app.ico */
+export function buildIco(outIco) {
+  fs.writeFileSync(outIco, renderIco());
 }
 
 /** 生成菜单栏托盘用的 TrayIcon.png / @2x / @3x（18pt 规格），写入 resourcesDir */

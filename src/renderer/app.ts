@@ -271,13 +271,18 @@ systemLightQuery.addEventListener('change', () => {
   if (state.theme === 'system') applyTheme();
 });
 
-/** 应用界面语言：更新 <html lang>，并通知 macOS 原生壳同步托盘与菜单栏的语言 */
+/** 应用界面语言：更新 <html lang>，并通知桌面端原生壳（macOS 菜单栏 / Windows 托盘）同步语言 */
 function applyLanguage(): void {
   setLang(resolveLang(state.langPref, navigator.language));
   document.documentElement.lang = getLang();
-  const shell = (window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage: (msg: unknown) => void }> } }).webkit;
+  const shell = (window as unknown as {
+    webkit?: { messageHandlers?: Record<string, { postMessage: (msg: unknown) => void }> };
+    chrome?: { webview?: { postMessage: (msg: unknown) => void } };
+  });
   try {
-    shell?.messageHandlers?.noship?.postMessage({ type: 'language', lang: getLang() });
+    const message = { type: 'language', lang: getLang() };
+    if (shell?.webkit?.messageHandlers?.noship) shell.webkit.messageHandlers.noship.postMessage(message);
+    else shell?.chrome?.webview?.postMessage(message);
   } catch {
     /* 浏览器或独立运行时没有原生壳通道 */
   }

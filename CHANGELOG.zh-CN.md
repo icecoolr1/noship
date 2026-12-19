@@ -8,6 +8,17 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
+### 新增
+
+- 新增与 macOS 能力对齐的 Windows 原生桌面客户端（[#35](https://github.com/icecoolr1/noship/issues/35)）。它是一个小型 WinForms（.NET Framework 4.8，Windows 10/11 自带）壳，用 WebView2 承载网页界面，并与独立核心 `NoShipCore.exe`、`renderer/` 资源一起打成 `No-Ship-<版本>-windows-x64.zip`，最终用户不需要 Node.js 或 Bun。壳以 `NOSHIP_DATA_DIR=%APPDATA%\No-Ship` 启动核心，打开带应用图标的 1240×820 窗口（最小 880×600），点关闭时隐藏到任务栏通知区托盘，托盘菜单与 macOS 一致（显示 / 隐藏主窗口、刷新节点任务列表、全局紧急自沉、退出 No-Ship），默认跟随系统语言并通过 WebView2 消息同步界面内切换的语言，再次启动时唤回已有窗口，退出时结束核心进程（Job 对象保证壳被强杀时核心也不会成为孤儿进程）。窗口与托盘图标由与 macOS 相同的帆船墨迹几何生成多尺寸 `.ico`。
+- CI 新增 `windows-latest` 上的 `desktop-windows` 任务：构建 Windows 发布包，冒烟验证壳能启动核心、本地接口可访问、壳退出后核心随之退出，并把 zip 作为 `No-Ship-windows-x64` artifact 上传。发布工作流改为并行构建 macOS 与 Windows 发布包并同时上传两个 zip，正文按文件分别列出 SHA-256 校验和（[#35](https://github.com/icecoolr1/noship/issues/35)）。
+
+### 变更
+
+- 网页端在不存在 macOS WebKit 消息通道时，改用 `window.chrome.webview.postMessage` 发送语言切换消息，让 Windows 壳也能用同样的方式本地化托盘菜单（[#35](https://github.com/icecoolr1/noship/issues/35)）。
+
 ## [0.8.2] - 2026-12-08
 
 ### 修复
@@ -127,7 +138,8 @@
 - macOS 应用未公证，首次启动需手动放行；需自行安装 Node.js 22.13+。
 - 中国内地地域如未备案，80 端口可能被拦截，导致无法签发证书。
 
-[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/icecoolr1/noship/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/icecoolr1/noship/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/icecoolr1/noship/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/icecoolr1/noship/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/icecoolr1/noship/compare/v0.7.0...v0.8.0

@@ -34,6 +34,7 @@ import { parseSshMetrics } from '../main/metrics/collector.js';
 import { LANG_PREFS, getLang, localeOf, parsePref, resolveLang, setLang, t as tr, tables } from '../renderer/i18n.js';
 import { isStandaloneExecutable, resolveAppPaths } from '../main/paths.js';
 import { THEMES, THEME_LABEL_KEYS, THEME_TONES, parseTheme, resolveSkin } from '../renderer/themes.js';
+import { renderIco } from '../../scripts/icon.mjs';
 
 const STATIC_IP = '203.0.113.50';
 
@@ -1543,4 +1544,44 @@ test('独立二进制：识别 bun build --compile 形态（Bun.isStandaloneExec
   assert.ok(!isStandaloneExecutable(['bun', '/$bunfs/root/dist/cli/index.js', 'status'], {}), '非 bun 运行时不判为独立二进制');
   assert.ok(!isStandaloneExecutable(['node', '/repo/dist/cli/index.js', 'status'], { bun: '1.4.5' }, noFlag), '普通脚本路径不判为独立二进制');
   assert.ok(!isStandaloneExecutable(['bun', '/$bunfs/root/dist/cli/index.js', 'status'], {}, null), '非 bun 运行时即使路径像虚拟根也不判为独立二进制');
+});
+
+test('Windows 图标：多尺寸 ICO 的每帧都是 32 位 BGRA DIB，偏移与长度自洽', () => {
+  const ico = renderIco();
+  assert.equal(ico.readUInt16LE(0), 0);
+  assert.equal(ico.readUInt16LE(2), 1);
+  const count = ico.readUInt16LE(4);
+  const sizes = [16, 24, 32, 48, 64, 128, 256];
+  assert.equal(count, sizes.length);
+  for (let i = 0; i < count; i++) {
+    const entry = 6 + i * 16;
+    const size = sizes[i];
+    assert.equal(ico[entry] === 0 ? 256 : ico[entry], size);
+    assert.equal(ico[entry + 1] === 0 ? 256 : ico[entry + 1], size);
+    assert.equal(ico.readUInt16LE(entry + 4), 1);
+    assert.equal(ico.readUInt16LE(entry + 6), 32);
+    const bytes = ico.readUInt32LE(entry + 8);
+    const offset = ico.readUInt32LE(entry + 12);
+    const maskBytes = Math.floor((size + 31) / 32) * 4 * size;
+    assert.equal(bytes, 40 + size * size * 4 + maskBytes);
+    assert.ok(offset + bytes <= ico.length);
+    assert.equal(ico.readUInt32LE(offset), 40);
+    assert.equal(ico.readInt32LE(offset + 4), size);
+    assert.equal(ico.readInt32LE(offset + 8), size * 2);
+    assert.equal(ico.readUInt16LE(offset + 14), 32);
+  }
+});
+
+test('Windows 桌面壳：csproj / manifest / App.config 的 XML 注释不含 --，且所有注释都正常闭合', () => {
+  const files = ['NoShip.csproj', 'app.manifest', 'App.config'];
+  for (const file of files) {
+    const xml = fs.readFileSync(new URL(`../../scripts/windows/${file}`, import.meta.url), 'utf8');
+    const opens = xml.match(/<!--/g) ?? [];
+    const comments = xml.match(/<!--[\s\S]*?-->/g) ?? [];
+    assert.equal(comments.length, opens.length, `${file} 存在未闭合的 XML 注释`);
+    for (const comment of comments) {
+      const body = comment.slice(4, -3);
+      assert.ok(!body.includes('--'), `${file} 的 XML 注释不能包含 --（MSBuild 会报 MSB4025）: ${comment.slice(0, 60)}`);
+    }
+  }
 });

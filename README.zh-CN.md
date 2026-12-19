@@ -134,16 +134,16 @@ open dist/mac/No-Ship.app     # macOS
 | 平台 | 状态 |
 | --- | --- |
 | macOS（Apple Silicon） | **已验证。** 原生菜单栏应用 + 窗口，提供 release 压缩包。 |
-| Windows | 核心层（本地服务、金库、云驱动、CLI、网页界面）由 [CI](.github/workflows/ci.yml) 在真实 Windows 上构建并测试，但桌面客户端仅限 macOS——Windows 上请用 CLI 和浏览器里的网页界面。不提供客户端包。 |
-| Linux | 同 Windows：核心层由 CI 构建测试，暂不提供桌面客户端。 |
+| Windows（x64） | **由 CI 构建并冒烟验证，尚未在真实机器上验证。** 原生托盘应用 + 窗口（WinForms + WebView2），提供 release 压缩包；需要 Microsoft Edge WebView2 Runtime（Windows 11 与大多数 Windows 10 已自带）。 |
+| Linux | 核心层（本地服务、金库、云驱动、CLI、网页界面）由 CI 构建并测试；不提供桌面客户端，请用 CLI 和浏览器里的网页界面。 |
 
 仅阿里云用真实账号验证过（余额、价格、下单、释放、含真实 Let's Encrypt 证书的远程订阅）。腾讯云与火山引擎按官方文档实现，并由 `tests/fakeCloud.ts` 模拟器覆盖，请视为**实验性**。Hysteria 2 / TUIC 节点部署，以及在真实手机客户端上导入远程订阅，也尚未端到端验证。
 
 ## 环境要求
 
-- **运行** macOS 客户端：什么都不用装——v0.7.0 起应用内嵌 `bun build --compile` 产出的独立核心二进制，不再依赖 Node.js 或任何运行时。
-- 构建或运行原生应用需要 macOS；需要系统自带的 `ssh` 命令（用于部署和管理节点），Windows 10+ 和常见 Linux 发行版也已内置。
-- **开发**：Node.js 22.13 及以上，或 [Bun](https://bun.sh) 1.4 及以上（独立二进制由 Bun 编译，CI 会自动安装）。Windows / Linux：`git clone` 后构建，然后 `node dist/main/index.js` / `./dist/bin/noship --serve`（网页界面在 `http://127.0.0.1:17788`）或 `noship` CLI。三个系统上的构建、测试和独立二进制冒烟均由 CI 覆盖。
+- **运行** macOS 或 Windows 客户端：什么都不用装——v0.7.0 起 macOS 应用与 Windows 客户端都内嵌 `bun build --compile` 产出的独立核心二进制，不再依赖 Node.js 或 Bun。Windows 客户端（Windows 10/11 x64）还需要 Microsoft Edge WebView2 Runtime，Windows 11 与大多数 Windows 10 已自带。
+- 构建或运行 macOS 应用需要 macOS，本机构建 Windows 客户端需要 Windows 与 .NET SDK（CI 的 Windows runner 会自动构建）；需要系统自带的 `ssh` 命令（用于部署和管理节点），Windows 10+ 和常见 Linux 发行版也已内置。
+- **开发**：Node.js 22.13 及以上，或 [Bun](https://bun.sh) 1.4 及以上（独立二进制由 Bun 编译，CI 会自动安装）。Windows / Linux：`git clone` 后构建，然后 `node dist/main/index.js` / `./dist/bin/noship --serve`（网页界面在 `http://127.0.0.1:17788`）或 `noship` CLI。三个系统上的构建、测试和独立二进制冒烟均由 CI 覆盖，Windows 桌面客户端也由 CI 构建。
 - 带 AccessKey 的云账号。建议使用**子账号**，权限包括：ECS/CVM 实例与镜像读写、VPC / 子网 / 安全组读写、账单余额只读（可选，无此权限时余额显示「—」）。具体的 API 动作见[所需的云 API 权限](#所需的云-api-权限)。
 - 竞价节点需能访问 GitHub（下载 sing-box）。远程订阅需要节点 TCP 80 端口可从公网访问；中国内地地域如未备案，80 端口可能被云厂商拦截。
 
@@ -217,7 +217,13 @@ No-Ship 创建的实例都是 VPC 网络，公网带宽**按使用流量计费**
 
 应用数据（加密金库）保存在 `~/Library/Application Support/No-Ship`，可用环境变量 `NOSHIP_DATA_DIR` 覆盖。
 
-### 方式二：从源码构建
+### 方式二：Windows release 压缩包（x64）
+
+1. 从 [Releases](https://github.com/icecoolr1/noship/releases) 下载 `No-Ship-<版本>-windows-x64.zip`，解压到任意目录（例如 `%LOCALAPPDATA%\Programs\No-Ship`）。`No-Ship` 文件夹里的文件要放在一起：`No-Ship.exe` 会启动同目录的 `NoShipCore.exe`，并从 `renderer` 子目录加载网页界面。
+2. 无需安装 Node.js 或 Bun。窗口由 Microsoft Edge WebView2 Runtime 渲染，Windows 11 与大多数 Windows 10 已自带；如缺失请安装 [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。构建未做代码签名，首次启动时 SmartScreen 可能会提示。
+3. 运行 `No-Ship.exe`。点关闭只会隐藏到任务栏通知区托盘，需要退出时在托盘菜单里选「退出 No-Ship」。应用数据（加密金库）保存在 `%APPDATA%\No-Ship`，可用环境变量 `NOSHIP_DATA_DIR` 覆盖。该客户端已在 CI 中构建并冒烟验证，但尚未在真实机器上验证。
+
+### 方式三：从源码构建
 
 ```bash
 git clone https://github.com/icecoolr1/noship.git
@@ -228,11 +234,12 @@ open dist/mac/No-Ship.app
 # 或仅运行本地服务，访问 http://127.0.0.1:17788
 npm start
 
-# 在 dist/release/ 下生成可分发压缩包
+# 在 dist/release/ 下生成可分发压缩包（macOS 在 macOS 上构建，Windows 在 Windows 上构建）
 npm run pack:mac
+npm run pack:win      # Windows：需要 PATH 中有 .NET SDK，产出 No-Ship-<版本>-windows-x64.zip
 ```
 
-开发构建的金库位于 `<仓库>/.noship-chamber`（已被 git 忽略），且应用内记录了本机 `node` 的绝对路径，不可移植；需要可分发的应用请用 `npm run pack:mac`。
+开发构建的金库位于 `<仓库>/.noship-chamber`（已被 git 忽略），且应用内记录了本机 `node` 的绝对路径，不可移植；需要可分发的应用请用 `npm run pack:mac`（Windows 上用 `pack:win`）。
 
 ## 使用
 
@@ -326,14 +333,14 @@ POST /api/v1/clash/mobile-token            # 一次性局域网订阅
 - 金库密钥由机器标识派生，金库文件无法在另一台机器上解密。
 - 界面显示的费用只是**估算**（竞价单价 × 运行时长），不含流量（见[公网流量费用](#公网流量费用)），以云厂商账单为准。请务必在云控制台确认没有遗留的运行实例。
 - 请勿通过云控制台或厂商 API 直接操作由 No-Ship 纳管的节点（释放、停机、重置等）。应用无法感知这类操作；需要下线节点时，请使用应用内的「自沉」或 `./bin/noship down <NODE_ID>`。
-- 请勿提交或分享 `.noship-chamber/` 与 `~/Library/Application Support/No-Ship`。
+- 请勿提交或分享 `.noship-chamber/`、`~/Library/Application Support/No-Ship` 与 `%APPDATA%\No-Ship`。
 
 ## 目录结构
 
 ```text
 bin/noship                 CLI 入口
 docs/                      产品与架构说明
-scripts/                   build.mjs（TS 转 JS、macOS 应用包、release）、icon.mjs
+scripts/                   build.mjs（TS 转 JS、macOS 应用包、Windows 桌面包、release）、icon.mjs、windows/（WinForms + WebView2 壳）
 src/shared/                共享领域类型
 src/main/                  主进程：加密、金库、云驱动（src/main/cloud/drivers）、部署、Clash、ACME、
                            远程订阅、计费看门狗、托盘、本地服务
@@ -351,7 +358,7 @@ tests/                     使用模拟云与模拟 ACME 服务的端到端测�
 
 1. **接入新的云厂商。** 适合的候选（有便宜的竞价 / 抢占式实例、有 HTTP API、能分配公网 IPv4）：AWS、Google Cloud、Azure、Oracle Cloud、华为云、百度智能云、Vultr、Linode（Akamai）、DigitalOcean、Hetzner 等。请选一家你确实有账号的，这样才能真实测试。
 2. **验证已有的云厂商。** 腾讯云和火山引擎是按公开 API 文档实现的，只有模拟器覆盖。用真实账号跑一遍，反馈（或直接修复）与文档不一致的地方，价值很大。
-3. **Windows 与 Linux。** 代码里有对应分支，但还没人验证过。
+3. **Windows 与 Linux。** Windows 桌面客户端已由 CI 构建并冒烟验证，但还没人在真实机器上运行过；Linux 仍没有桌面客户端，对应代码分支也未经真机验证。
 4. **真机验证。** 在 Clash Mi / FlClash 等 Mihomo 客户端导入远程订阅，以及 Hysteria 2 / TUIC 节点部署。
 5. 文档、翻译、界面细节和测试。
 

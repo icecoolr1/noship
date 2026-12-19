@@ -1,4 +1,4 @@
-# 发布：推送 v* tag 后自动构建 macOS 发布包并上传 GitHub release。
+# 发布：推送 v* tag 后自动构建 macOS 与 Windows 发布包并上传 GitHub release。
 # 正文由 scripts/release-notes.mjs 从两份 CHANGELOG 生成；测试失败会中止发布。
 name: Release
 
@@ -10,11 +10,9 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: build, test and publish (macOS)
+  build-macos:
+    name: build + test (macOS)
     runs-on: macos-latest
-    env:
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,13 +32,72 @@ jobs:
       - name: Build release archive (bun embeds the standalone core)
         run: bun scripts/build.mjs --release
 
+      - name: Upload macOS release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/release/*.zip
+          if-no-files-found: error
+
+  build-windows:
+    name: build + test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install bun (build-time tool only)
+        run: npm install -g bun
+
+      - name: Build and run test suite
+        run: |
+          node scripts/build.mjs
+          node --test ./dist/tests/noship.test.js
+
+      - name: Build release archive (WinForms + WebView2 shell, bun embeds the standalone core)
+        run: bun scripts/build.mjs --release
+
+      - name: Upload Windows release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/release/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: compose notes and publish release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist/release
+          merge-multiple: true
+
       - name: Compose release notes (CHANGELOG EN + zh-CN, SHA-256)
         run: node scripts/release-notes.mjs
 
-      - name: Create release and upload asset
+      - name: Create release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" --prerelease --title "$TAG" --notes-file release-body.md dist/release/*.zip
 
-      - name: Show checksum
+      - name: Show checksums
         run: cat sha.txt
