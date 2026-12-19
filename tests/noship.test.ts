@@ -1571,3 +1571,17 @@ test('Windows 图标：多尺寸 ICO 的每帧都是 32 位 BGRA DIB，偏移与
     assert.equal(ico.readUInt16LE(offset + 14), 32);
   }
 });
+
+test('Windows 桌面壳：csproj / manifest / App.config 的 XML 注释不含 --，且所有注释都正常闭合', () => {
+  const files = ['NoShip.csproj', 'app.manifest', 'App.config'];
+  for (const file of files) {
+    const xml = fs.readFileSync(new URL(`../../scripts/windows/${file}`, import.meta.url), 'utf8');
+    const opens = xml.match(/<!--/g) ?? [];
+    const comments = xml.match(/<!--[\s\S]*?-->/g) ?? [];
+    assert.equal(comments.length, opens.length, `${file} 存在未闭合的 XML 注释`);
+    for (const comment of comments) {
+      const body = comment.slice(4, -3);
+      assert.ok(!body.includes('--'), `${file} 的 XML 注释不能包含 --（MSBuild 会报 MSB4025）: ${comment.slice(0, 60)}`);
+    }
+  }
+});

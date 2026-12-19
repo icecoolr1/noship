@@ -2,7 +2,7 @@
 
   <!--
     No-Ship Windows 桌面壳：WinForms (.NET Framework 4.8，Windows 10 1903+ / Windows 11 自带) + WebView2。
-    只由 GitHub Actions 的 windows runner（或装有 .NET SDK 的 Windows）通过 scripts/build.mjs --release 编译，
+    只由 GitHub Actions 的 windows runner（或装有 .NET SDK 的 Windows）通过 scripts/build.mjs 的 release 模式编译，
     产物 dist/windows/No-Ship/No-Ship.exe 与内嵌的独立核心 NoShipCore.exe、renderer/ 放在同一目录。
   -->
   <PropertyGroup>
